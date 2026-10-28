@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '@/api'
 import { useLiveRefresh } from '@/lib/live'
 import { formatDuration } from '@soloops/shared'
+import { ask } from '@/dialog'
 
 /**
  * The day band: what ran on the machine, as stripes over an hour axis.
@@ -115,7 +116,7 @@ async function load() {
 }
 
 async function forget(run: Run) {
-  if (!confirm(`${clock(run.startedAt)}–${clock(run.endedAt)} löschen?`)) return
+  if (!(await ask(`${clock(run.startedAt)}–${clock(run.endedAt)} löschen?`))) return
   const range = `from=${encodeURIComponent(run.startedAt)}&to=${encodeURIComponent(run.endedAt)}`
   await api.del(`/api/activity?${range}`)
   await load()

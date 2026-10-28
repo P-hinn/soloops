@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '@/dialog'
 /**
  * The files filed at one client.
  *
@@ -222,7 +223,7 @@ async function save() {
 
 /** Deleting, not archiving: the row says nothing the file does not. */
 async function remove(file: Attachment) {
-  if (!confirm(`„${file.title}" löschen? Die Datei wird aus der Ablage entfernt.`)) return
+  if (!(await ask(`„${file.title}" löschen? Die Datei wird aus der Ablage entfernt.`))) return
   error.value = ''
   busy.value = file.id
   try {

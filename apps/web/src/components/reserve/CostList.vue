@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '@/dialog'
 /**
  * Die festen Geschäftskosten eines Jahres.
  *
@@ -60,7 +61,7 @@ async function save() {
 }
 
 async function remove(cost: ReserveCost) {
-  if (!confirm(`"${cost.label}" löschen?`)) return
+  if (!(await ask(`"${cost.label}" löschen?`))) return
   error.value = ''
   try {
     emit('saved', await api.del<ReserveYearView>(`/api/reserve/costs/${cost.id}`))

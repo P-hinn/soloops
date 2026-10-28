@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '@/api'
+import { askText } from '@/dialog'
 
 export type RunningTimer = {
   id: string
@@ -80,7 +81,7 @@ export const useTimer = defineStore('timer', () => {
     const elapsed = Date.now() - new Date(running.value.startedAt).getTime()
     const description =
       !running.value.description.trim() && elapsed >= MIN_TIMER_MS
-        ? (prompt('Was hast du gemacht?')?.trim() ?? '')
+        ? ((await askText('Was hast du gemacht?'))?.trim() ?? '')
         : ''
     await api.post('/api/time/stop', description ? { description } : {})
     running.value = null

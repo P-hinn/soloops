@@ -14,6 +14,7 @@ import {
   type Task,
   type TaskLink,
 } from '@/lib/tasks'
+import { ask } from '@/dialog'
 
 /**
  * Everything about one task, in a panel over the board.
@@ -118,7 +119,7 @@ async function remove() {
     task.value && isFollowUpTask(task.value)
       ? 'Wiedervorlage samt Aufgabe löschen? Der Lead behält seinen Verlauf, aber kein Datum mehr.'
       : 'Aufgabe löschen? Erfasste Zeiten bleiben erhalten.'
-  if (!confirm(question)) return
+  if (!(await ask(question))) return
   await api.del(`/api/action-items/${props.taskId}`)
   emit('changed')
   emit('close')

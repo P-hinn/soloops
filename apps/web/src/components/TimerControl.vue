@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useTimer } from '@/stores/timer'
+import { ask } from '@/dialog'
 
 /**
  * The stopwatch.
@@ -79,7 +80,12 @@ async function stop() {
 }
 
 async function discard() {
-  if (!confirm('Laufenden Timer verwerfen? Der Eintrag wird gelöscht.')) return
+  if (
+    !(await ask('Laufenden Timer verwerfen? Der Eintrag wird gelöscht.', {
+      confirmLabel: 'Verwerfen',
+    }))
+  )
+    return
   busy.value = true
   try {
     await timer.discard()

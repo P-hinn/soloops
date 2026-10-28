@@ -5,6 +5,7 @@ import { api, getToken } from '@/api'
 import { formatMoney } from '@soloops/shared'
 import PageHeader from '@/components/PageHeader.vue'
 import { useAuth } from '@/stores/auth'
+import { ask } from '@/dialog'
 
 type Invoice = {
   id: string
@@ -96,9 +97,13 @@ async function openPdf() {
 }
 
 async function remove() {
-  if (!confirm('Entwurf löschen? Die verknüpften Zeiten werden wieder freigegeben.')) return
-  await api.del(`/api/invoices/${route.params.id}`)
-  router.push('/invoices')
+  if (!(await ask('Entwurf löschen? Die verknüpften Zeiten werden wieder freigegeben.'))) return
+  try {
+    await api.del(`/api/invoices/${route.params.id}`)
+    router.push('/invoices')
+  } catch (err) {
+    error.value = (err as Error).message
+  }
 }
 
 onMounted(load)

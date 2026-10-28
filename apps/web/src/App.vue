@@ -7,6 +7,7 @@ import { useOnboarding } from '@/stores/onboarding'
 import GlobalSearch from '@/components/GlobalSearch.vue'
 import BrandMark from '@/components/brand/BrandMark.vue'
 import TourOverlay from '@/components/TourOverlay.vue'
+import AppDialog from '@/components/AppDialog.vue'
 
 const auth = useAuth()
 const timer = useTimer()
@@ -205,4 +206,6 @@ watch(isPublic, (value) => {
 
     <TourOverlay />
   </div>
+
+  <AppDialog />
 </template>

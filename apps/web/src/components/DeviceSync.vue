@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api } from '@/api'
 import QrCode from '@/components/QrCode.vue'
+import { ask } from '@/dialog'
 
 /**
  * The iPhone, as a card.
@@ -118,7 +119,12 @@ async function cancelPairing() {
 async function revoke(device: Device) {
   // Irreversible for that device — it has to be paired again afterwards — so
   // it gets a confirmation rather than being one misclick away.
-  if (!confirm(`Kopplung von "${device.name}" lösen? Das Gerät muss neu gekoppelt werden.`)) return
+  if (
+    !(await ask(`Kopplung von "${device.name}" lösen? Das Gerät muss neu gekoppelt werden.`, {
+      confirmLabel: 'Lösen',
+    }))
+  )
+    return
   busy.value = device.id
   error.value = ''
   try {

@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '@/api'
+import { ask } from '@/dialog'
 
 type Account = {
   id: string
@@ -146,9 +147,10 @@ async function toggleDelete(account: Account) {
   const next = !account.allowRemoteDelete
   if (
     next &&
-    !confirm(
+    !(await ask(
       `Wenn du einen Termin in soloops löschst, wird er dann auch in „${account.calendar ?? account.label}" entfernt — und damit auf allen Geräten. Wirklich freigeben?`,
-    )
+      { confirmLabel: 'Freigeben' },
+    ))
   )
     return
   await api.patch(`/api/calendar-accounts/${account.id}`, { allowRemoteDelete: next })
@@ -168,9 +170,10 @@ async function resetToken(account: Account) {
 
 async function remove(account: Account) {
   if (
-    !confirm(
+    !(await ask(
       `„${account.label}" trennen? Bereits synchronisierte Termine bleiben lokal erhalten, werden aber nicht mehr abgeglichen.`,
-    )
+      { confirmLabel: 'Trennen' },
+    ))
   )
     return
   await api.del(`/api/calendar-accounts/${account.id}`)

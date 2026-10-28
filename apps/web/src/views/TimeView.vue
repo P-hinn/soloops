@@ -8,6 +8,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import StatCard from '@/components/StatCard.vue'
 import TimerControl from '@/components/TimerControl.vue'
 import ActivityBand from '@/components/ActivityBand.vue'
+import { ask } from '@/dialog'
 
 type Commit = { sha: string; subject: string; url: string; committedAt: string }
 type Entry = {
@@ -117,7 +118,7 @@ async function enrich() {
 }
 
 async function remove(entry: Entry) {
-  if (!confirm('Eintrag löschen?')) return
+  if (!(await ask('Eintrag löschen?'))) return
   await api.del(`/api/time/${entry.id}`)
   await load()
 }

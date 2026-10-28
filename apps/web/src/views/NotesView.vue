@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue'
 import { api } from '@/api'
 import PageHeader from '@/components/PageHeader.vue'
 import MarkdownBlock from '@/components/MarkdownBlock.vue'
+import { ask } from '@/dialog'
 
 type Note = {
   id: string
@@ -79,7 +80,7 @@ async function save() {
 }
 
 async function remove(note: Note) {
-  if (!confirm(`"${note.title}" löschen?`)) return
+  if (!(await ask(`"${note.title}" löschen?`))) return
   await api.del(`/api/notes/${note.id}`)
   selected.value = null
   await load()

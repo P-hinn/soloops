@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '@/dialog'
 /**
  * The notes of one project, written where they are read.
  *
@@ -87,7 +88,7 @@ async function togglePin(note: Note) {
 }
 
 async function remove(note: Note) {
-  if (!confirm(`"${note.title}" löschen?`)) return
+  if (!(await ask(`"${note.title}" löschen?`))) return
   error.value = ''
   try {
     await api.del(`/api/notes/${note.id}`)

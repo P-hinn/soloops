@@ -22,6 +22,7 @@ import {
   startOfMonth,
   startOfWeek,
 } from '@/lib/calendar'
+import { ask } from '@/dialog'
 
 type EventItem = {
   id: string
@@ -308,7 +309,7 @@ async function create() {
 }
 
 async function remove(event: EventItem) {
-  if (!confirm(`„${event.title}" löschen?`)) return
+  if (!(await ask(`„${event.title}" löschen?`))) return
   await api.del(`/api/calendar/${event.id}`)
   selected.value = null
   await load()
