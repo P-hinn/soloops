@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { activitySampleBatch } from '@soloops/shared'
 import { prisma } from '@soloops/core/db.js'
 import { env } from '@soloops/core/env.js'
-import { buildRuns } from '@soloops/core/services/activity.js'
+import { buildRuns, samplerHealth } from '@soloops/core/services/activity.js'
 import { partsInZone, zonedToUtc } from '@soloops/core/services/tz.js'
 
 /**
@@ -116,11 +116,21 @@ const routes: FastifyPluginAsyncZod = async (app) => {
       /// Ohne Stichproben lässt sich nicht unterscheiden, ob nichts passiert
       /// ist oder niemand aufzeichnet. Die Oberfläche braucht beides.
       lastSampleAt: last?.at.toISOString() ?? null,
+      lastSampleLocal: last?.at.toLocaleString('de-DE', { timeZone: env.TZ }) ?? null,
       activeSeconds,
       idleSeconds,
       runs,
       apps: [...perApp.values()].sort((a, b) => b.seconds - a.seconds),
     }
+  })
+
+  /** Läuft der Sampler? Für den Betriebsstatus — ein leerer Tag allein sagt das nicht. */
+  app.get('/health', async () => {
+    const last = await prisma.activitySample.findFirst({
+      orderBy: { at: 'desc' },
+      select: { at: true },
+    })
+    return samplerHealth(last?.at ?? null, new Date(), env.TZ)
   })
 
   /** Zeitraum vergessen. Der schnellste Weg, etwas wieder loszuwerden. */

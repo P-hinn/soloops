@@ -23,7 +23,8 @@ export function registerOverview(server: McpServer): void {
   tool(
     server,
     'soloops_activity_day',
-    'Was an einem Tag auf dem Mac lief: Abschnitte je App, aktive und untätige Zeit. Hilft beim Nachtragen vergessener Zeiten.',
+    'Was an einem Tag auf dem Mac lief: Abschnitte je App, aktive und untätige Zeit. Hilft beim Nachtragen vergessener Zeiten. ' +
+      'Zeitstempel sind UTC; lastSampleLocal ist die Ortszeit.',
     {
       date: z
         .string()
@@ -37,14 +38,16 @@ export function registerOverview(server: McpServer): void {
   tool(
     server,
     'soloops_ops_status',
-    'Betriebsstatus: UptimeRobot-Monitore und die letzten CI/CD-Läufe.',
+    'Betriebsstatus: UptimeRobot-Monitore, die letzten CI/CD-Läufe und ob der Aktivitäts-Sampler ' +
+      'der Desktop-App noch Stichproben liefert.',
     {},
     async () => {
-      const [uptime, pipelines] = await Promise.all([
+      const [uptime, pipelines, activity] = await Promise.all([
         get('/api/uptime'),
         get('/api/pipelines/repos'),
+        get('/api/activity/health'),
       ])
-      return { uptime, pipelines }
+      return { uptime, pipelines, activity }
     },
   )
 }
