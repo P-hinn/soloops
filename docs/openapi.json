@@ -2694,6 +2694,9 @@
                 "properties": {
                   "id": {
                     "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
                   }
                 },
                 "additionalProperties": false
@@ -2771,7 +2774,7 @@
           {
             "schema": {
               "type": "number",
-              "maximum": 500,
+              "maximum": 1000,
               "default": 200
             },
             "in": "query",
@@ -3147,6 +3150,15 @@
         }
       }
     },
+    "/api/activity/health": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/activity/": {
       "delete": {
         "parameters": [
@@ -3491,24 +3503,40 @@
                   "from": {
                     "anyOf": [
                       {
-                        "type": "string",
-                        "format": "date-time"
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        ]
                       },
                       {
                         "type": "string",
-                        "format": "date-time"
+                        "format": "date"
                       }
                     ]
                   },
                   "to": {
                     "anyOf": [
                       {
-                        "type": "string",
-                        "format": "date-time"
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        ]
                       },
                       {
                         "type": "string",
-                        "format": "date-time"
+                        "format": "date"
                       }
                     ]
                   },

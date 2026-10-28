@@ -15,7 +15,8 @@ export function registerTime(server: McpServer): void {
     server,
     'soloops_timer_start',
     'Startet einen Timer auf ein Projekt oder direkt auf eine Aufgabe. Bei einer Aufgabe kommt das Projekt ' +
-      'von der Aufgabe. Ein bereits laufender Timer wird automatisch gestoppt.',
+      'von der Aufgabe. Ein bereits laufender Timer wird automatisch gestoppt — läuft er schon auf dasselbe ' +
+      'Ziel (gleiches Projekt/Aufgabe, keine neue Beschreibung), kommt der laufende zurück.',
     {
       projectId: z.string().optional(),
       taskId: z.string().optional().describe('Aufgabe, auf die die Zeit gebucht wird'),
@@ -26,8 +27,14 @@ export function registerTime(server: McpServer): void {
       post('/api/time/start', { ...args, actionItemId: taskId, source: 'MCP' }),
   )
 
-  tool(server, 'soloops_timer_stop', 'Stoppt den laufenden Timer.', {}, () =>
-    post('/api/time/stop'),
+  tool(
+    server,
+    'soloops_timer_stop',
+    'Stoppt den laufenden Timer. Unter einer Minute wird der Eintrag verworfen (discarded: true). ' +
+      'Kommt needsDescription: true zurück, den Nutzer fragen, was gemacht wurde, und mit ' +
+      'soloops_update_time nachtragen.',
+    { description: z.string().optional().describe('Was gemacht wurde') },
+    (args) => post('/api/time/stop', args),
   )
 
   tool(
@@ -78,12 +85,28 @@ export function registerTime(server: McpServer): void {
   tool(
     server,
     'soloops_time_report',
-    'Zeitauswertung für einen Zeitraum, gruppiert nach Projekt, inklusive Gegenwert in Euro.',
+    'Zeitauswertung für einen Zeitraum, gruppiert nach Projekt, inklusive Gegenwert in Euro. ' +
+      'Tage sind Kalendertage in Europe/Berlin, „to" zählt mit.',
     {
-      from: z.string().describe('ISO-Datum'),
-      to: z.string().describe('ISO-Datum'),
+      from: z.string().describe('YYYY-MM-DD (ganzer Tag, Europe/Berlin) oder ISO-Zeitstempel'),
+      to: z.string().describe('YYYY-MM-DD, inklusiv, oder ISO-Zeitstempel'),
       billableOnly: z.boolean().default(false),
     },
     (args) => get('/api/time/report', args),
+  )
+
+  tool(
+    server,
+    'soloops_list_time',
+    'Zeiteinträge eines Zeitraums mit Status: running, open (abrechenbar, offen), not_billable, ' +
+      'draft (auf einem Rechnungsentwurf) oder billed (gestellte Rechnung) — dazu die Rechnungsnummer. ' +
+      'Tage sind Kalendertage in Europe/Berlin, „to" zählt mit.',
+    {
+      from: z.string().describe('YYYY-MM-DD (ganzer Tag, Europe/Berlin) oder ISO-Zeitstempel'),
+      to: z.string().describe('YYYY-MM-DD, inklusiv, oder ISO-Zeitstempel'),
+      projectId: z.string().optional(),
+      clientId: z.string().optional(),
+    },
+    (args) => get('/api/time', { ...args, take: 1000 }),
   )
 }

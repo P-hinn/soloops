@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { get, post, tool } from '../client.js'
+import { del, get, post, tool } from '../client.js'
 
 export function registerMoney(server: McpServer): void {
   tool(
@@ -26,11 +26,21 @@ export function registerMoney(server: McpServer): void {
     {
       clientId: z.string(),
       projectId: z.string().optional(),
-      from: z.string().describe('ISO-Datum'),
-      to: z.string().describe('ISO-Datum'),
+      from: z.string().describe('YYYY-MM-DD (ganzer Tag, Europe/Berlin) oder ISO-Zeitstempel'),
+      to: z.string().describe('YYYY-MM-DD, inklusiv, oder ISO-Zeitstempel'),
       groupByProject: z.boolean().default(true),
     },
     (args) => post('/api/invoices/from-time', args),
+  )
+
+  tool(
+    server,
+    'soloops_delete_invoice_draft',
+    'Löscht einen Rechnungsentwurf (nur Status DRAFT). Die Zeiteinträge werden wieder frei und bleiben ' +
+      'erhalten. War es die zuletzt vergebene Nummer, bekommt die nächste Rechnung sie wieder. ' +
+      'Vorher beim Nutzer nachfragen.',
+    { invoiceId: z.string() },
+    ({ invoiceId }) => del(`/api/invoices/${invoiceId}`),
   )
 
   tool(
