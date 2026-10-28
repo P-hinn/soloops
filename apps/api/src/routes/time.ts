@@ -37,7 +37,9 @@ const routes: FastifyPluginAsyncZod = async (app) => {
   })
 
   app.post('/stop', { schema: { body: timerStopInput } }, async (req) => {
-    const stopped = await stopTimer(req.body.id)
+    const stopped = await stopTimer(req.body.id, { description: req.body.description })
+    // Under a minute nothing is left to describe.
+    if (stopped.discarded) return stopped
 
     // The commits of the last hour are usually pushed after the clock has
     // stopped, so the text is fetched with a delay rather than right now.

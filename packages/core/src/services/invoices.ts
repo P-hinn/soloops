@@ -12,6 +12,7 @@ import { secondsToBillableHours } from '@soloops/shared'
 import { prisma } from '../db.js'
 import { invoiceDefaults } from '../settings.js'
 import { conflict, invalid, notFound } from '../rules.js'
+import { periodBounds } from './tz.js'
 
 /** `RE-2026-0007` — fixed width, so the text sorts by number. */
 export function invoiceNumber(prefix: string, year: number, seq: number): string {
@@ -44,6 +45,12 @@ export async function nextInvoiceNumber(
     select: { last: true },
   })
   return invoiceNumber(prefix, year, counter.last)
+}
+
+/** Year and running number back out of `RE-2026-0007`; null for a number typed by hand. */
+export function numberParts(number: string): { year: number; seq: number } | null {
+  const m = /-(\d{4})-(\d+)$/.exec(number)
+  return m ? { year: Number(m[1]), seq: Number(m[2]) } : null
 }
 
 // --- Line items and sums -----------------------------------------------------
@@ -204,9 +211,11 @@ export type FromTime = {
  * Every entry in the period becomes a line item and is then linked firmly,
  * so none of it can end up on a second invoice.
  */
-export async function invoiceFromTime(data: FromTime) {
+export async function invoiceFromTime(data: FromTime, timeZone: string) {
   const client = await prisma.client.findUniqueOrThrow({ where: { id: data.clientId } })
   const defaults = await invoiceDefaults()
+  // "Until the 31st" includes the 31st, in local days — see periodBounds.
+  const period = periodBounds(data.from, data.to, timeZone)
 
   const entries = await prisma.timeEntry.findMany({
     where: {
@@ -214,7 +223,7 @@ export async function invoiceFromTime(data: FromTime) {
       ...(data.projectId ? { projectId: data.projectId } : {}),
       billable: true,
       invoiceItemId: null,
-      endedAt: { not: null, gte: new Date(data.from), lte: new Date(data.to) },
+      endedAt: { not: null, ...period },
     },
     include: { project: { select: { id: true, key: true, name: true } } },
     orderBy: { startedAt: 'asc' },
@@ -285,7 +294,7 @@ export async function invoiceFromTime(data: FromTime) {
         subtotalCents: sums.subtotalCents,
         taxCents: sums.taxCents,
         totalCents: sums.totalCents,
-        intro: `Leistungszeitraum ${new Date(data.from).toLocaleDateString('de-DE')} – ${new Date(data.to).toLocaleDateString('de-DE')}`,
+        intro: `Leistungszeitraum ${localDate(period.gte, timeZone)} – ${localDate(new Date(period.lt.getTime() - 1), timeZone)}`,
       },
     })
 
@@ -314,6 +323,11 @@ export async function invoiceFromTime(data: FromTime) {
       include: { items: true, client: true },
     })
   })
+}
+
+/** A date as the client reads it, in the configured zone rather than the server's. */
+function localDate(instant: Date, timeZone: string): string {
+  return instant.toLocaleDateString('de-DE', { timeZone })
 }
 
 export type UpdateInvoice = Partial<CreateInvoice>
@@ -387,6 +401,11 @@ export function setInvoiceStatus(id: string, status: InvoiceStatus) {
  *
  * An invoice that has been issued is not deleted but cancelled — it exists in
  * the client's books too, and a retention period runs on it.
+ *
+ * A draft already drew its number. When it is the last one drawn, the
+ * counter goes back by one, so the next invoice takes the number over and the
+ * series keeps no gap. A draft further back leaves its hole — the numbers
+ * after it may have gone out already.
  */
 export async function deleteInvoice(id: string) {
   const invoice = await prisma.invoice.findUniqueOrThrow({
@@ -402,5 +421,13 @@ export async function deleteInvoice(id: string) {
       data: { invoiceItemId: null },
     })
     await tx.invoice.delete({ where: { id } })
+    const parts = numberParts(invoice.number)
+    if (parts) {
+      // Conditional, so a number drawn in the meantime is never handed out twice.
+      await tx.invoiceSequence.updateMany({
+        where: { year: parts.year, last: parts.seq },
+        data: { last: parts.seq - 1 },
+      })
+    }
   })
 }

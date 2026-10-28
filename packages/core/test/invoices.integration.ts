@@ -17,7 +17,8 @@
  *     npm -w @soloops/core run test:invoices
  */
 import { dbRaw, prisma } from '../src/db.js'
-import { nextInvoiceNumber } from '../src/services/invoices.js'
+import { deleteInvoice, nextInvoiceNumber } from '../src/services/invoices.js'
+import { listTime, startTimer, stopEntry, updateTime } from '../src/services/time.js'
 
 let pass = 0,
   fail = 0
@@ -45,6 +46,8 @@ if (!process.env.DATABASE_URL?.includes('invoicetest')) {
 // Children before parents, over the raw client so the sync log stays out of
 // it — the op log has nothing to do with what is being tested here.
 async function reset() {
+  await dbRaw.timeEntry.deleteMany({})
+  await dbRaw.project.deleteMany({})
   await dbRaw.invoiceItem.deleteMany({})
   await dbRaw.invoice.deleteMany({})
   await dbRaw.invoiceSequence.deleteMany({})
@@ -117,6 +120,148 @@ check(
 
 const after = await issue(2026)
 check('die naechste Nummer folgt direkt auf die letzte', after.number, 'RE-2026-0021')
+
+// --- A deleted draft gives its number back ----------------------------------
+//
+// Only the last one drawn: the numbers after an older draft may have gone out.
+
+const draftId = (await dbRaw.invoice.findUniqueOrThrow({ where: { number: 'RE-2026-0021' } })).id
+await deleteInvoice(draftId)
+check(
+  'der zuletzt vergebene Entwurf gibt seine Nummer zurueck',
+  (await dbRaw.invoiceSequence.findUnique({ where: { year: 2026 } }))?.last,
+  20,
+)
+check('die naechste Rechnung bekommt sie wieder', (await issue(2026)).number, 'RE-2026-0021')
+
+const olderId = (await dbRaw.invoice.findUniqueOrThrow({ where: { number: 'RE-2026-0005' } })).id
+await deleteInvoice(olderId)
+check(
+  'ein aelterer Entwurf laesst den Zaehler stehen',
+  (await dbRaw.invoiceSequence.findUnique({ where: { year: 2026 } }))?.last,
+  21,
+)
+
+await dbRaw.invoice.update({ where: { number: 'RE-2026-0021' }, data: { status: 'SENT' } })
+const sentId = (await dbRaw.invoice.findUniqueOrThrow({ where: { number: 'RE-2026-0021' } })).id
+check(
+  'eine gestellte Rechnung laesst sich nicht loeschen',
+  await deleteInvoice(sentId).then(
+    () => 'geloescht',
+    (err: Error) => err.message,
+  ),
+  'Gestellte Rechnungen dürfen nicht gelöscht werden — bitte stornieren',
+)
+
+// --- The clock ----------------------------------------------------------------
+//
+// What left three bookings of 3 to 6 seconds on the 16th: starts racing each
+// other, and stops nobody meant.
+
+const project = await dbRaw.project.create({
+  data: { key: 'TEST', name: 'Testprojekt', clientId: client.id, hourlyRateCents: 10_000 },
+})
+const start = (description = '') =>
+  startTimer({ projectId: project.id, description, billable: true, tags: [], source: 'TIMER' })
+
+const racing = await Promise.all(Array.from({ length: 5 }, () => start()))
+check('fuenf gleichzeitige Starts ergeben einen Timer', new Set(racing.map((e) => e.id)).size, 1)
+check(
+  'und genau einen laufenden Eintrag',
+  await dbRaw.timeEntry.count({ where: { endedAt: null } }),
+  1,
+)
+
+const fresh = await stopEntry(racing[0]!.id)
+check('ein Stopp unter einer Minute verwirft', fresh.discarded, true)
+check('und der Eintrag ist weg', await dbRaw.timeEntry.count({}), 0)
+
+const first = await start('Konzept')
+await dbRaw.timeEntry.update({
+  where: { id: first.id },
+  data: { startedAt: new Date(Date.now() - 30 * 60_000) },
+})
+check('derselbe Start nochmal ist derselbe Timer', (await start()).id, first.id)
+const second = await start('Umsetzung')
+check('ein neuer Text startet neu', second.id !== first.id, true)
+const kept = await dbRaw.timeEntry.findUniqueOrThrow({ where: { id: first.id } })
+check('der alte bleibt gestoppt stehen', kept.endedAt !== null && kept.durationSec >= 1800, true)
+
+const quick = await start('Versehen')
+check(
+  'der kurze Vorgaenger wird beim Umschalten verworfen',
+  await dbRaw.timeEntry.count({ where: { id: second.id } }),
+  0,
+)
+
+await dbRaw.timeEntry.update({
+  where: { id: quick.id },
+  data: { description: '', startedAt: new Date(Date.now() - 10 * 60_000) },
+})
+const unnamed = await stopEntry(quick.id)
+check('ohne Beschreibung wird nachgefragt', unnamed.needsDescription, true)
+
+const named = await start()
+await dbRaw.timeEntry.update({
+  where: { id: named.id },
+  data: { startedAt: new Date(Date.now() - 10 * 60_000) },
+})
+const described = await stopEntry(named.id, { description: '  Review  ' })
+check('die Beschreibung beim Stopp wird uebernommen', described.description, 'Review')
+check('und dann wird nicht mehr gefragt', described.needsDescription, false)
+
+// --- A booking on an invoice ----------------------------------------------------
+
+const onInvoice = await dbRaw.invoice.create({
+  data: {
+    number: 'TEST-1',
+    clientId: client.id,
+    issueDate: new Date(),
+    dueDate: new Date(),
+    items: {
+      create: {
+        position: 1,
+        description: 'x',
+        quantity: 1,
+        unit: 'Std.',
+        unitPriceCents: 1,
+        amountCents: 1,
+      },
+    },
+  },
+  include: { items: true },
+})
+await dbRaw.timeEntry.update({
+  where: { id: named.id },
+  data: { invoiceItemId: onInvoice.items[0]!.id },
+})
+const listed = await listTime({ projectId: project.id })
+check(
+  'die Liste nennt Status und Rechnung',
+  listed.find((e) => e.id === named.id)?.status +
+    ' ' +
+    listed.find((e) => e.id === named.id)?.invoice?.number,
+  'draft TEST-1',
+)
+check(
+  'auf einem Entwurf laesst sich der Eintrag korrigieren',
+  (await updateTime(named.id, { description: 'Review 2' })).description,
+  'Review 2',
+)
+await dbRaw.invoice.update({ where: { id: onInvoice.id }, data: { status: 'SENT' } })
+check(
+  'auf einer gestellten Rechnung nicht',
+  await updateTime(named.id, { description: 'nachher' }).then(
+    () => 'geaendert',
+    (err: Error) => err.message,
+  ),
+  'Eintrag steht auf einer gestellten Rechnung',
+)
+check(
+  'und die Liste sagt billed',
+  (await listTime({ projectId: project.id })).find((e) => e.id === named.id)?.status,
+  'billed',
+)
 
 await reset()
 console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`)

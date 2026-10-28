@@ -83,3 +83,31 @@ export function utcOf(w: Wall, timeZone: string | null): Date {
   }
   return new Date(Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi, w.s))
 }
+
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/
+
+/**
+ * A period as two instants: `[from, to)`.
+ *
+ * A bare date means the whole calendar day in the given zone, and `to` is
+ * inclusive — "until the 31st" includes the 31st. `new Date('2026-10-31')`
+ * is midnight UTC, which dropped the last day and cut every day at 01:00 or
+ * 02:00 local time. A full timestamp is taken as it stands.
+ */
+export function periodBounds(from: string, to: string, timeZone: string): { gte: Date; lt: Date } {
+  return { gte: dayStart(from, timeZone, 0), lt: dayStart(to, timeZone, 1) }
+}
+
+function dayStart(value: string, timeZone: string, addDays: number): Date {
+  const m = DATE_ONLY.exec(value)
+  if (!m) {
+    // A timestamp: as given. `to` stays inclusive of that very instant.
+    const instant = new Date(value)
+    return addDays ? new Date(instant.getTime() + 1) : instant
+  }
+  // The zone handles the overflow: the 32nd of October is the 1st of November.
+  return zonedToUtc(
+    { y: Number(m[1]), mo: Number(m[2]), d: Number(m[3]) + addDays, h: 0, mi: 0, s: 0 },
+    timeZone,
+  )
+}

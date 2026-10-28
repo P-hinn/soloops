@@ -7,15 +7,29 @@
  * made there has to be worth the same money as one made by hand:
  *
  *  - **One running timer.** Starting a second one stops the first instead of
- *    double-tracking.
+ *    double-tracking. Starting the same one again is the same timer, and a
+ *    stop under a minute is dropped (see timeMath.ts).
  *  - **A booking carries its rate.** Resolved when it is made, not when it is
  *    invoiced, so a later rate change cannot rewrite history.
- *  - **A booking that is invoiced is settled.** It may not be deleted.
+ *  - **A booking that is invoiced is settled.** It may not be deleted, and
+ *    once the invoice has left the draft it may not be changed either.
  */
-import type { TimeSource } from '@prisma/client'
+import type { Prisma, TimeSource } from '@prisma/client'
 import { prisma } from '../db.js'
+import { env } from '../env.js'
 import { invoiceDefaults } from '../settings.js'
 import { conflict, invalid, notFound } from '../rules.js'
+import { periodBounds } from './tz.js'
+import { isSameStart, keepsStop, timeStatus } from './timeMath.js'
+
+type Db = Prisma.TransactionClient
+
+/**
+ * Serialises starts. Two of them interleaving read "nothing is running" at
+ * the same moment and opened two timers; the lock makes the second one wait
+ * and then see the first.
+ */
+const TIMER_LOCK = 4_711_001
 
 /** What the interface shows with a booking, everywhere it shows one. */
 const withLabels = {
@@ -59,27 +73,46 @@ export async function startTimer(input: StartTimer) {
     throw invalid('Die Aufgabe hängt an keinem Projekt — Zeiterfassung braucht eines (Stundensatz)')
   }
 
-  // Stop a running timer automatically — no double tracking.
-  const running = await prisma.timeEntry.findFirst({ where: { endedAt: null } })
-  if (running) await stopEntry(running.id)
-
   const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId } })
-  return prisma.timeEntry.create({
-    data: {
-      projectId,
-      clientId: project.clientId,
-      actionItemId: input.actionItemId ?? null,
-      // Without a description of its own the task title is the better label
-      // than an empty line in the report.
-      description: input.description || task?.title || '',
-      billable: input.billable,
-      tags: input.tags,
-      source: input.source,
-      startedAt: new Date(),
-      rateCents: await resolveRateCents(projectId),
-    },
-    include: withLabels,
+  const rateCents = await resolveRateCents(projectId)
+  // Without a description of its own the task title is the better label
+  // than an empty line in the report.
+  const description = input.description || task?.title || ''
+  const actionItemId = input.actionItemId ?? null
+
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TIMER_LOCK})`
+
+    const running = await tx.timeEntry.findFirst({
+      where: { endedAt: null },
+      include: withLabels,
+    })
+    if (running && isSameStart(running, { projectId, actionItemId, description })) {
+      return running
+    }
+    // Stop a running timer automatically — no double tracking.
+    if (running) await stopEntry(running.id, {}, tx)
+
+    return tx.timeEntry.create({
+      data: {
+        projectId,
+        clientId: project.clientId,
+        actionItemId,
+        description,
+        billable: input.billable,
+        tags: input.tags,
+        source: input.source,
+        startedAt: new Date(),
+        rateCents,
+      },
+      include: withLabels,
+    })
   })
+}
+
+export type StopOptions = {
+  /** What was done — the moment of stopping is the moment to say it. */
+  description?: string
 }
 
 /**
@@ -88,27 +121,40 @@ export async function startTimer(input: StartTimer) {
  * Idempotent: stopping something that has already stopped gives back what is
  * there. Two clients racing on the same stop button must not produce two
  * different durations.
+ *
+ * Under a minute the booking is deleted rather than stopped, and the answer
+ * says `discarded`. Without a description, and none coming with the stop,
+ * the answer says `needsDescription` — the caller is the one to ask.
  */
-export async function stopEntry(id: string) {
-  const entry = await prisma.timeEntry.findUniqueOrThrow({ where: { id } })
-  if (entry.endedAt) return entry
+export async function stopEntry(id: string, options: StopOptions = {}, db: Db = prisma) {
+  const entry = await db.timeEntry.findUniqueOrThrow({ where: { id }, include: withLabels })
+  if (entry.endedAt) return { ...entry, discarded: false, needsDescription: false }
   const endedAt = new Date()
-  return prisma.timeEntry.update({
+  const durationSec = seconds(entry.startedAt, endedAt)
+
+  if (!keepsStop(durationSec)) {
+    await db.timeEntry.delete({ where: { id } })
+    return { ...entry, endedAt, durationSec, discarded: true, needsDescription: false }
+  }
+
+  const stopped = await db.timeEntry.update({
     where: { id },
     data: {
       endedAt,
-      durationSec: Math.round((endedAt.getTime() - entry.startedAt.getTime()) / 1000),
+      durationSec,
+      ...(options.description?.trim() ? { description: options.description.trim() } : {}),
     },
     include: withLabels,
   })
+  return { ...stopped, discarded: false, needsDescription: !stopped.description.trim() }
 }
 
-export async function stopTimer(id?: string) {
+export async function stopTimer(id?: string, options: StopOptions = {}) {
   const running = id
     ? await prisma.timeEntry.findUnique({ where: { id } })
     : await prisma.timeEntry.findFirst({ where: { endedAt: null } })
   if (!running) throw notFound('Kein laufender Timer')
-  return stopEntry(running.id)
+  return stopEntry(running.id, options)
 }
 
 export type LogTime = {
@@ -150,7 +196,16 @@ export async function logTime(input: LogTime) {
 export type UpdateTime = Partial<Omit<LogTime, 'projectId'>> & { projectId?: string }
 
 export async function updateTime(id: string, input: UpdateTime) {
-  const current = await prisma.timeEntry.findUniqueOrThrow({ where: { id } })
+  const current = await prisma.timeEntry.findUniqueOrThrow({
+    where: { id },
+    include: { invoiceItem: { select: { invoice: { select: { status: true } } } } },
+  })
+  // On a draft the booking may still be corrected; on an invoice that went
+  // out it is part of a document the client has.
+  const invoiceStatus = current.invoiceItem?.invoice.status
+  if (invoiceStatus && invoiceStatus !== 'DRAFT') {
+    throw conflict('Eintrag steht auf einer gestellten Rechnung')
+  }
   const startedAt = input.startedAt ? new Date(input.startedAt) : current.startedAt
   const endedAt = input.endedAt ? new Date(input.endedAt) : current.endedAt
   return prisma.timeEntry.update({
@@ -201,19 +256,18 @@ export function timeWhere(q: TimeFilter) {
     ...(q.actionItemId ? { actionItemId: q.actionItemId } : {}),
     ...(q.billable !== undefined ? { billable: q.billable } : {}),
     ...(q.unbilledOnly ? { invoiceItemId: null, billable: true, endedAt: { not: null } } : {}),
-    ...(q.from || q.to
-      ? {
-          startedAt: {
-            ...(q.from ? { gte: new Date(q.from) } : {}),
-            ...(q.to ? { lte: new Date(q.to) } : {}),
-          },
-        }
-      : {}),
+    ...(q.from || q.to ? { startedAt: startedWithin(q.from, q.to) } : {}),
   }
 }
 
-export function listTime(q: TimeFilter) {
-  return prisma.timeEntry.findMany({
+/** Calendar days in the configured zone, `to` inclusive — see periodBounds. */
+function startedWithin(from?: string, to?: string) {
+  const { gte, lt } = periodBounds(from ?? '1970-01-01', to ?? '9999-12-31', env.TZ)
+  return { ...(from ? { gte } : {}), ...(to ? { lt } : {}) }
+}
+
+export async function listTime(q: TimeFilter) {
+  const entries = await prisma.timeEntry.findMany({
     where: timeWhere(q),
     orderBy: { startedAt: 'desc' },
     take: q.take ?? 200,
@@ -226,8 +280,16 @@ export function listTime(q: TimeFilter) {
         select: { sha: true, subject: true, url: true, committedAt: true },
         orderBy: { committedAt: 'asc' },
       },
+      invoiceItem: {
+        select: { invoice: { select: { id: true, number: true, status: true } } },
+      },
     },
   })
+  return entries.map(({ invoiceItem, ...entry }) => ({
+    ...entry,
+    invoice: invoiceItem?.invoice ?? null,
+    status: timeStatus({ ...entry, invoiceStatus: invoiceItem?.invoice.status ?? null }),
+  }))
 }
 
 /** Weekly/monthly report, grouped by project. */
@@ -236,7 +298,7 @@ export async function timeReport(from: string, to: string, billableOnly = false)
   const grouped = await prisma.timeEntry.groupBy({
     by: ['projectId'],
     where: {
-      startedAt: { gte: new Date(from), lte: new Date(to) },
+      startedAt: startedWithin(from, to),
       endedAt: { not: null },
       ...(billableOnly ? { billable: true } : {}),
     },

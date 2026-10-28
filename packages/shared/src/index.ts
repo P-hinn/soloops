@@ -500,8 +500,9 @@ export const invoiceInput = z.object({
 export const invoiceFromTimeInput = z.object({
   clientId: z.string(),
   projectId: z.string().nullish(),
-  from: isoDate,
-  to: isoDate,
+  /** `YYYY-MM-DD` is a whole day in the configured zone, `to` inclusive. */
+  from: isoDate.or(z.string().date()),
+  to: isoDate.or(z.string().date()),
   /** true => one line item per project, false => one per time entry */
   groupByProject: z.boolean().default(true),
 })

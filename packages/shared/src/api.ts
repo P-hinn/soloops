@@ -141,9 +141,10 @@ export const timeQuery = z.object({
   to: z.string().optional(),
   billable: z.coerce.boolean().optional(),
   unbilledOnly: z.coerce.boolean().default(false),
-  take: z.coerce.number().max(500).default(200),
+  take: z.coerce.number().max(1000).default(200),
 })
 
+/** `YYYY-MM-DD` is a whole day in the configured zone, `to` inclusive; a timestamp is taken as it is. */
 export const timeReportQuery = z.object({
   from: z.string(),
   to: z.string(),
@@ -259,7 +260,11 @@ export const invoiceStatusInput = z.object({
   status: z.enum(['DRAFT', 'SENT', 'PAID', 'OVERDUE', 'CANCELLED']),
 })
 
-export const timerStopInput = z.object({ id: z.string().optional() })
+export const timerStopInput = z.object({
+  id: z.string().optional(),
+  /** What was done. Without one, and none on the entry, the answer asks for it. */
+  description: z.string().optional(),
+})
 
 export const passwordInput = z.object({ current: z.string(), next: z.string().min(10) })
 

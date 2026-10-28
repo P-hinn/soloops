@@ -6,6 +6,7 @@ import {
   invoiceStatusInput,
   invoicesQuery,
 } from '@soloops/shared'
+import { env } from '@soloops/core/env.js'
 import { renderInvoicePdf } from '@soloops/core/services/invoicePdf.js'
 import {
   createInvoice,
@@ -40,7 +41,7 @@ const routes: FastifyPluginAsyncZod = async (app) => {
    */
   app.post('/from-time', { schema: { body: invoiceFromTimeInput } }, async (req, reply) => {
     const data = req.body
-    return reply.code(201).send(await invoiceFromTime(data))
+    return reply.code(201).send(await invoiceFromTime(data, env.TZ))
   })
 
   app.patch('/:id', { schema: { params: idParam, body: invoiceInput.partial() } }, async (req) =>

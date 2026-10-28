@@ -26,6 +26,9 @@ export type TimerStart = {
   billable?: boolean
 }
 
+/** Matches MIN_TIMER_SEC in the API: shorter stops are discarded there. */
+const MIN_TIMER_MS = 60_000
+
 /** The last project booked — the timer nearly always starts on the same one. */
 const LAST_PROJECT = 'soloops.lastProjectId'
 
@@ -66,9 +69,20 @@ export const useTimer = defineStore('timer', () => {
     if (running.value?.projectId) localStorage.setItem(LAST_PROJECT, running.value.projectId)
   }
 
+  /**
+   * Stop the clock. Without a description the moment of stopping is the last
+   * one at which anybody still knows what the time was for — so it is asked
+   * here, once. Under a minute the API drops the entry anyway, and the
+   * question would be for nothing.
+   */
   async function stop() {
     if (!running.value) return
-    await api.post('/api/time/stop', {})
+    const elapsed = Date.now() - new Date(running.value.startedAt).getTime()
+    const description =
+      !running.value.description.trim() && elapsed >= MIN_TIMER_MS
+        ? (prompt('Was hast du gemacht?')?.trim() ?? '')
+        : ''
+    await api.post('/api/time/stop', description ? { description } : {})
     running.value = null
   }
 
@@ -87,8 +101,11 @@ export const useTimer = defineStore('timer', () => {
     if (!running.value) return
     const id = running.value.id
     running.value = null
-    await api.post('/api/time/stop', { id }).catch(() => {})
-    await api.del(`/api/time/${id}`)
+    const stopped = await api
+      .post<{ discarded?: boolean }>('/api/time/stop', { id })
+      .catch(() => null)
+    // Under a minute the stop has already deleted it.
+    if (!stopped?.discarded) await api.del(`/api/time/${id}`)
   }
 
   function lastProjectId(): string | null {
