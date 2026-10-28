@@ -30,6 +30,19 @@ COPY apps/mcp/package.json apps/mcp/
 # Clear the cache in the same layer — otherwise ~900 MB of tarballs remain
 RUN npm install && npm cache clean --force
 
+# npm/cli#4828: the lock file only carries the platform binaries of the Mac it
+# was written on, so vite 8 (rolldown), lightningcss and tailwind's oxide find
+# no Linux binding and the web container dies on start. Same fix as in
+# check.yml, for this image's arch. One install for all three: a second
+# `--no-save` install prunes what the first one added.
+RUN arch=$(node -p process.arch) \
+  && v() { node -p "require('/app/node_modules/$1/package.json').version"; } \
+  && npm install --no-save --no-audit --no-fund \
+    "@rolldown/binding-linux-$arch-gnu@$(v rolldown)" \
+    "lightningcss-linux-$arch-gnu@$(v lightningcss)" \
+    "@tailwindcss/oxide-linux-$arch-gnu@$(v @tailwindcss/oxide)" \
+  && npm cache clean --force
+
 COPY . .
 
 RUN npx prisma generate --schema packages/core/prisma/schema.prisma
