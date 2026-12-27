@@ -36,7 +36,7 @@ if (!TOKEN) {
   process.exit(1)
 }
 
-const server = new McpServer({ name: 'soloops', version: '0.1.0' })
+const server = new McpServer({ name: 'soloops', version: '0.3.0' })
 
 registerOverview(server)
 registerClients(server)

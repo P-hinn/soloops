@@ -1,3 +1,4 @@
+import { version } from '@/lib/release'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '@/api'
@@ -26,6 +27,18 @@ export type Onboarding = {
 export const useOnboarding = defineStore('onboarding', () => {
   const state = ref<Onboarding | null>(null)
   const tourOpen = ref(false)
+  const updateTour = ref(false)
+  const releaseOpen = ref(false)
+  const releaseKey = 'soloops.release.' + version
+  function closeRelease() {
+    localStorage.setItem(releaseKey, 'seen')
+    releaseOpen.value = false
+  }
+  function startUpdateTour() {
+    closeRelease()
+    updateTour.value = true
+    tourOpen.value = true
+  }
   const loaded = ref(false)
 
   const complete = computed(() => !!state.value && state.value.done === state.value.total)
@@ -33,6 +46,10 @@ export const useOnboarding = defineStore('onboarding', () => {
 
   async function load() {
     state.value = await api.get<Onboarding>('/api/onboarding')
+    if (!loaded.value && !localStorage.getItem(releaseKey)) {
+      if (state.value.tourSeen) releaseOpen.value = true
+      else closeRelease()
+    }
     loaded.value = true
     // Open the tour by itself on the very first login — after that on request.
     if (!state.value.tourSeen) tourOpen.value = true
@@ -44,6 +61,7 @@ export const useOnboarding = defineStore('onboarding', () => {
   }
 
   function openTour() {
+    updateTour.value = false
     tourOpen.value = true
   }
 
@@ -55,5 +73,19 @@ export const useOnboarding = defineStore('onboarding', () => {
     }
   }
 
-  return { state, loaded, tourOpen, complete, visible, load, dismiss, openTour, closeTour }
+  return {
+    updateTour,
+    releaseOpen,
+    closeRelease,
+    startUpdateTour,
+    state,
+    loaded,
+    tourOpen,
+    complete,
+    visible,
+    load,
+    dismiss,
+    openTour,
+    closeTour,
+  }
 })

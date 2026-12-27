@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { highlights } from '@/lib/release'
 import { useRouter } from 'vue-router'
 import { useOnboarding } from '@/stores/onboarding'
 
@@ -22,7 +23,7 @@ type TourStep = {
   body: string
 }
 
-const STEPS: TourStep[] = [
+const intro: TourStep[] = [
   {
     target: null,
     route: '/',
@@ -39,19 +40,19 @@ const STEPS: TourStep[] = [
     target: '[data-tour="quick-actions"]',
     route: '/',
     title: 'Schnellaktionen',
-    body: 'Für alles, was keinen Satz braucht: Timer starten und stoppen, Meeting, Termin, Notiz, Abrechnen. Der laufende Timer bleibt links in der Leiste sichtbar, egal wo du gerade bist.',
+    body: 'Öffne direkt das Formular für einen Termin, ein Meeting, eine Notiz oder eine Rechnung. Einen laufenden Timer kannst du hier auch stoppen.',
   },
   {
     target: '[data-tour="nav"]',
     route: '/',
-    title: 'Drei Blöcke, eine Reihenfolge',
-    body: 'Arbeiten ist der Tag: Kalender, Meetings, Notizen, Projekte. Abrechnen ist das Geld: Zeiten werden zu Rechnungen, Rechnungen zur Buchhaltung. Betrieb ist alles, was ohne dich läuft.',
+    title: 'Deine Arbeitsbereiche',
+    body: 'Arbeiten, Vertrieb, Finanzen und Betrieb haben eigene Bereiche. Über den Knopf links neben der Suche kannst du die Seitenleiste ein- und ausklappen.',
   },
   {
     target: '[data-tour="search"]',
     route: '/',
     title: 'Suche über alles',
-    body: 'Ein Feld für Notizen, Meetings, Leads, Mails, Projekte, Kunden und Rechnungsnummern. Mit ⌘K von überall erreichbar — auch mitten im Gespräch.',
+    body: 'Mit ⌘K oder Strg+K findest du Seiten und Inhalte. Navigiere mit den Pfeiltasten und öffne einen Treffer mit Enter.',
   },
   {
     target: '[data-tour="checklist"]',
@@ -69,11 +70,13 @@ const STEPS: TourStep[] = [
 
 const onboarding = useOnboarding()
 const router = useRouter()
+const STEPS = computed<TourStep[]>(() => (onboarding.updateTour ? highlights : intro))
+let origin = ''
 
 const index = ref(0)
 const rect = ref<DOMRect | null>(null)
-const step = computed(() => STEPS[index.value] ?? null)
-const isLast = computed(() => index.value >= STEPS.length - 1)
+const step = computed(() => STEPS.value[index.value] ?? null)
+const isLast = computed(() => index.value >= STEPS.value.length - 1)
 
 /** Find the target element, scroll it into view, remember its position. */
 async function locate(): Promise<void> {
@@ -85,8 +88,9 @@ async function locate(): Promise<void> {
   }
   await nextTick()
   // Wait for layout and the page transition
-  await new Promise((r) => setTimeout(r, 180))
+  await new Promise((r) => setTimeout(r, 300))
 
+  if (!onboarding.tourOpen || current !== step.value) return
   if (!current.target) {
     rect.value = null
     return
@@ -132,12 +136,14 @@ async function prev() {
 }
 
 function finish() {
+  if (onboarding.updateTour && origin) void router.push(origin)
   onboarding.closeTour()
   index.value = 0
 }
 
 function onKey(event: KeyboardEvent) {
   if (!onboarding.tourOpen) return
+  if (event.key === 'Enter' && event.target instanceof HTMLButtonElement) return
   if (event.key === 'Escape') finish()
   if (event.key === 'ArrowRight' || event.key === 'Enter') next()
   if (event.key === 'ArrowLeft') prev()
@@ -151,6 +157,7 @@ watch(
   () => onboarding.tourOpen,
   (open) => {
     if (open) {
+      origin = router.currentRoute.value.fullPath
       index.value = 0
       locate()
       window.addEventListener('keydown', onKey)

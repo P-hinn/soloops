@@ -66,7 +66,7 @@ await app.register(swagger, {
       title: 'soloops',
       description:
         'Das eigene Betriebssystem für die Solo-Selbstständigkeit. Ein Besitzer, ein Token.',
-      version: process.env.npm_package_version ?? '0.1.0',
+      version: process.env.npm_package_version ?? '0.3.0',
     },
     servers: [{ url: `http://localhost:${env.PORT}` }],
     components: {
