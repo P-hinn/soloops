@@ -24,6 +24,7 @@ const navGroups = [
     label: 'Arbeiten',
     items: [
       { to: '/', label: 'Dashboard' },
+      { to: '/agents', label: 'Schaltzentrale' },
       { to: '/calendar', label: 'Kalender' },
       { to: '/meetings', label: 'Meetings' },
       { to: '/tasks', label: 'Aufgaben' },
@@ -90,7 +91,10 @@ watch(isPublic, (value) => {
     <!-- ------------------------------------------------------------------ -->
     <!-- Sidebar                                                             -->
     <!-- ------------------------------------------------------------------ -->
-    <aside class="flex w-[196px] shrink-0 flex-col border-r border-line bg-shell">
+    <aside
+      :class="{ 'max-md:hidden': route.name === 'agents' }"
+      class="flex w-[196px] shrink-0 flex-col border-r border-line bg-shell"
+    >
       <!--
         The mark needs 40px and a light ground: inside the inverted box the
         counters of the P and the N close up (measured, see BrandMark).
@@ -183,6 +187,9 @@ watch(isPublic, (value) => {
       <header
         class="flex shrink-0 items-center gap-6 border-b border-line-strong bg-shell px-6 py-2.5"
       >
+        <RouterLink v-if="route.name === 'agents'" to="/" class="text-sm font-bold md:hidden"
+          >← SoloOps</RouterLink
+        >
         <GlobalSearch data-tour="search" class="max-w-xl flex-1" />
         <div class="ml-auto hidden items-center gap-3 lg:flex">
           <span class="eyebrow-muted">{{ today }}</span>
@@ -194,7 +201,13 @@ watch(isPublic, (value) => {
 
       <main
         class="min-w-0 flex-1 bg-paper"
-        :class="isFullBleed ? 'overflow-hidden' : 'overflow-y-auto px-7 py-7'"
+        :class="
+          isFullBleed
+            ? 'overflow-hidden'
+            : route.name === 'agents'
+              ? 'overflow-y-auto px-4 py-6 md:px-7'
+              : 'overflow-y-auto px-7 py-7'
+        "
       >
         <RouterView v-slot="{ Component }">
           <Transition name="page" mode="out-in">

@@ -51,7 +51,9 @@ check('die Geheimnisse sind benannt', secrets.sort(), [
   'keys.github',
   'keys.gitlab',
   'keys.lexoffice',
+  'keys.openai',
   'keys.uptimerobot',
+  'keys.xai',
 ])
 
 check('ein Geheimnis zeigt nur seinen Anfang', maskSecret('sk-ant-geheim-1234'), {

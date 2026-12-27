@@ -10,6 +10,7 @@
  */
 import {
   ActivityKind,
+  AgentState,
   AutomationEvent,
   AutomationRunStatus,
   CalendarProvider,
@@ -83,6 +84,7 @@ const mirrored: Record<string, { options: readonly string[] }> = {
   LeadSource,
   OfferStatus,
   ActivityKind,
+  AgentState,
   MailCategory,
   AutomationRunStatus,
   AutomationEvent,

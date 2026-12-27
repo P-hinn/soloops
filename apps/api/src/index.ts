@@ -17,6 +17,7 @@ import { ensureSearchIndexes, initSync, prisma } from '@soloops/core/db.js'
 import { RuleError } from '@soloops/core/rules.js'
 import { registerAuth } from './auth.js'
 
+import agentRoutes from './routes/agents.js'
 import authRoutes from './routes/auth.js'
 import clientRoutes from './routes/clients.js'
 import contactRoutes from './routes/contacts.js'
@@ -149,6 +150,7 @@ app.get('/health', async () => {
   return { ok: true, ts: new Date().toISOString() }
 })
 
+await app.register(agentRoutes, { prefix: '/api/agents' })
 await app.register(authRoutes, { prefix: '/api/auth' })
 await app.register(clientRoutes, { prefix: '/api/clients' })
 await app.register(contactRoutes, { prefix: '/api/contacts' })

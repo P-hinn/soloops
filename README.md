@@ -38,8 +38,9 @@ problem. A few things are worth knowing before you invest an evening in it:
   before the API starts; the first migration is the schema as it stood when
   they were introduced, so an older database needs one `migrate resolve` —
   see [Operations](docs/operations.md).
-- **AI is optional.** Everything except digests, lead scores, meeting
-  summaries and the quick-entry parser works without an `ANTHROPIC_API_KEY`.
+- **AI is optional.** Digests, lead scores, meeting
+  summaries and the quick-entry parser use `ANTHROPIC_API_KEY`. The
+  [agent hub](docs/agents.md) also supports OpenAI, Grok and Claude Code.
 
 What it is not: a product, a hosted service, or something with a support
 promise.
@@ -93,6 +94,7 @@ under [Modules](docs/modules.md).
 | Document                                 | What's in it                                         |
 | ---------------------------------------- | ---------------------------------------------------- |
 | [Modules](docs/modules.md)               | what the thing actually does, module by module       |
+| [Agent hub](docs/agents.md)              | assignments, provider setup, data flow and review    |
 | [Architecture](docs/architecture.md)     | five apps, one monorepo                              |
 | [Calendar sync](docs/calendar-sync.md)   | Google, CalDAV, conflict rules                       |
 | [Device sync](docs/device-sync.md)       | iPhone and Mac, an op log and no server in between   |

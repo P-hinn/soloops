@@ -227,6 +227,7 @@ model Project {
   contracts          Contract[]
   attachments        Attachment[]
   automationFlows    AutomationFlow[]
+  agentRuns          AgentRun[]
   automationTriggers AutomationTrigger[]
 
   @@index([status])
@@ -484,6 +485,7 @@ model ActionItem {
   lead    Lead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
 
   timeEntries TimeEntry[]
+  agentRuns   AgentRun[]
   links       TaskLink[]
   contracts   Contract[]
 
@@ -1434,4 +1436,56 @@ model SyncOp {
   @@unique([deviceId, seq])
   @@index([hlc])
   @@index([entity, entityId, hlc])
+}
+
+// Owner-only execution history. No phone sync for prompts or model responses.
+enum AgentState {
+  DRAFT
+  QUEUED
+  RUNNING
+  REVIEW
+  HANDOFF
+  ACCEPTED
+  STOPPED
+  FAILED
+}
+
+model AgentRun {
+  id          String     @id
+  projectId   String?
+  taskId      String?
+  title       String
+  briefBox    String
+  plan        String[]
+  state       AgentState
+  attempt     Int        @default(1)
+  error       String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  project     Project?   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task        ActionItem? @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  steps       AgentStep[]
+
+  @@index([state, updatedAt])
+  @@index([projectId, createdAt])
+  @@index([taskId])
+}
+
+model AgentStep {
+  id          String    @id @default(cuid())
+  runId       String
+  position    Int
+  attempt     Int
+  provider    String
+  model       String
+  requestBox  String
+  responseBox String?
+  inputTokens Int?
+  outputTokens Int?
+  error       String?
+  startedAt   DateTime  @default(now())
+  endedAt     DateTime?
+  run         AgentRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, attempt, position])
 }
