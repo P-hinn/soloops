@@ -34,6 +34,14 @@ const loading = ref(Boolean(props.projectId))
 const error = ref('')
 const busy = ref(false)
 
+// WebKit can reject a cleared date on submit even though validity.valid is
+// true. Rebuild only the cleared control, leaving partial input untouched.
+const dateKeys = ref({ startsOn: 0, dueOn: 0 })
+function resetClearedDate(field: 'startsOn' | 'dueOn', event: Event) {
+  const input = event.target as HTMLInputElement
+  if (!input.value && input.validity.valid) dateKeys.value[field]++
+}
+
 async function save() {
   error.value = ''
   busy.value = true
@@ -102,11 +110,25 @@ onMounted(async () => {
     </div>
     <div>
       <label class="label" for="project-starts">Start</label>
-      <input id="project-starts" v-model="draft.startsOn" type="date" class="input" />
+      <input
+        id="project-starts"
+        :key="'startsOn-' + dateKeys.startsOn"
+        v-model="draft.startsOn"
+        type="date"
+        class="input"
+        @change="resetClearedDate('startsOn', $event)"
+      />
     </div>
     <div>
       <label class="label" for="project-due">Deadline</label>
-      <input id="project-due" v-model="draft.dueOn" type="date" class="input" />
+      <input
+        id="project-due"
+        :key="'dueOn-' + dateKeys.dueOn"
+        v-model="draft.dueOn"
+        type="date"
+        class="input"
+        @change="resetClearedDate('dueOn', $event)"
+      />
     </div>
     <div>
       <label class="label" for="project-color">Farbe</label>

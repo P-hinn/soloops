@@ -50,6 +50,27 @@ test('eine geleerte Deadline geht als null raus', async ({ page }) => {
   expect(request.postDataJSON()).toMatchObject({ dueOn: null, status: 'PAUSED' })
 })
 
+test('Start leeren und eine neue Deadline setzen', async ({ page }) => {
+  await page.goto('/projects/p1')
+  await page.getByRole('button', { name: 'Bearbeiten' }).click()
+  const start = page.getByLabel('Start', { exact: true })
+  const deadline = page.getByLabel('Deadline')
+  await expect(start).toHaveValue(/^\d{4}-\d{2}-\d{2}$/)
+  await start.fill('')
+  await deadline.fill('')
+  await deadline.fill('2030-07-12')
+  await expect(start).toHaveValue('')
+
+  const [request] = await Promise.all([
+    page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith('/api/projects/p1')),
+    page.getByRole('button', { name: 'Speichern' }).click(),
+  ])
+  expect(request.postDataJSON()).toMatchObject({
+    startsOn: null,
+    dueOn: '2030-07-12T00:00:00.000Z',
+  })
+})
+
 test('eine Notiz entsteht in der Projektansicht', async ({ page }) => {
   await page.goto('/projects/p1')
   await expect(page.getByText('Anforderungen')).toBeVisible()
