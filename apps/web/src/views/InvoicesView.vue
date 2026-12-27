@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { bookingPeriod } from '@/lib/calendar'
 import { api } from '@/api'
 import { formatMoney } from '@soloops/shared'
+import InvoicePlans from '@/components/InvoicePlans.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatCard from '@/components/StatCard.vue'
+
+const route = useRoute()
 
 type Invoice = {
   id: string
@@ -25,13 +29,12 @@ const clients = ref<Client[]>([])
 const openCents = ref(0)
 const paidCents = ref(0)
 const error = ref('')
-const showDraft = ref(false)
+const showDraft = ref(!!route.query.new)
 
-const today = new Date()
+const creating = ref(false)
 const draft = ref({
   clientId: '',
-  from: new Date(today.getFullYear(), today.getMonth() - 1, 1).toISOString().slice(0, 10),
-  to: new Date(today.getFullYear(), today.getMonth(), 0).toISOString().slice(0, 10),
+  ...bookingPeriod('previous'),
   groupByProject: true,
 })
 
@@ -51,6 +54,23 @@ const statusLabel: Record<string, string> = {
   CANCELLED: 'storniert',
 }
 
+const query = ref('')
+const status = ref('')
+const filtered = computed(() => {
+  const term = query.value.trim().toLowerCase()
+  return invoices.value.filter(
+    (i) =>
+      (!status.value || i.status === status.value) &&
+      [i.number, i.client.company, i.client.name, i.project?.key].some((v) =>
+        v?.toLowerCase().includes(term),
+      ),
+  )
+})
+function clearFilters() {
+  query.value = ''
+  status.value = ''
+}
+
 async function load() {
   const res = await api.get<{ invoices: Invoice[]; openCents: number; paidCents: number }>(
     '/api/invoices',
@@ -61,17 +81,21 @@ async function load() {
 }
 
 async function createFromTime() {
+  if (creating.value) return
+  creating.value = true
   error.value = ''
   try {
     const created = await api.post<{ id: string }>('/api/invoices/from-time', {
       clientId: draft.value.clientId,
-      from: new Date(draft.value.from).toISOString(),
-      to: new Date(`${draft.value.to}T23:59:59`).toISOString(),
+      from: draft.value.from,
+      to: draft.value.to,
       groupByProject: draft.value.groupByProject,
     })
-    router.push(`/invoices/${created.id}`)
+    await router.push(`/invoices/${created.id}`)
   } catch (err) {
     error.value = (err as Error).message
+  } finally {
+    creating.value = false
   }
 }
 
@@ -89,6 +113,7 @@ onMounted(async () => {
       </template>
     </PageHeader>
 
+    <InvoicePlans :clients="clients" />
     <form
       v-if="showDraft"
       class="card mb-4 grid gap-3 md:grid-cols-4"
@@ -107,14 +132,16 @@ onMounted(async () => {
       </div>
       <div>
         <label class="label">bis</label>
-        <input v-model="draft.to" type="date" class="input" required />
+        <input v-model="draft.to" :min="draft.from" type="date" class="input" required />
       </div>
       <div class="flex items-end gap-3">
         <label class="flex items-center gap-2 text-sm">
           <input v-model="draft.groupByProject" type="checkbox" class="accent-ink" />
           pro Projekt
         </label>
-        <button class="btn-primary">Entwurf</button>
+        <button class="btn-primary" :disabled="creating">
+          {{ creating ? 'Erstelle …' : 'Entwurf' }}
+        </button>
       </div>
       <p v-if="error" class="md:col-span-4 text-sm text-bad">{{ error }}</p>
     </form>
@@ -129,7 +156,24 @@ onMounted(async () => {
       />
     </div>
 
-    <div class="mt-6 border-t border-line-strong">
+    <div class="mt-6 mb-3 flex flex-wrap items-center gap-2">
+      <input
+        v-model="query"
+        type="search"
+        aria-label="Rechnungen suchen"
+        class="input !w-auto min-w-0 flex-1"
+        placeholder="Nummer, Kunde oder Projekt"
+      />
+      <select v-model="status" aria-label="Rechnungsstatus" class="input !w-auto">
+        <option value="">Alle Status</option>
+        <option v-for="(label, key) in statusLabel" :key="key" :value="key">{{ label }}</option>
+      </select>
+      <span class="text-xs text-muted" role="status"
+        >{{ filtered.length }} von {{ invoices.length }}</span
+      >
+      <button v-if="query || status" class="btn-ghost" @click="clearFilters">Zurücksetzen</button>
+    </div>
+    <div class="overflow-x-auto rounded-xl border border-line">
       <table class="table">
         <thead>
           <tr>
@@ -143,7 +187,7 @@ onMounted(async () => {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="i in invoices" :key="i.id" class="hover:bg-ink/[0.035]">
+          <tr v-for="i in filtered" :key="i.id" class="hover:bg-ink/[0.035]">
             <td>
               <RouterLink :to="`/invoices/${i.id}`" class="font-mono text-xs hover:text-blue">
                 {{ i.number }}
@@ -167,8 +211,12 @@ onMounted(async () => {
             </td>
             <td class="text-right tabular-nums">{{ formatMoney(i.totalCents) }}</td>
           </tr>
-          <tr v-if="!invoices.length">
-            <td colspan="7" class="py-8 text-center text-muted">Noch keine Rechnungen.</td>
+          <tr v-if="!filtered.length">
+            <td colspan="7" class="py-8 text-center text-muted">
+              {{
+                invoices.length ? 'Keine Rechnungen für diese Auswahl.' : 'Noch keine Rechnungen.'
+              }}
+            </td>
           </tr>
         </tbody>
       </table>

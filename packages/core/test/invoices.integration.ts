@@ -16,9 +16,10 @@
  *       npx prisma migrate deploy --schema prisma/schema.prisma
  *     npm -w @soloops/core run test:invoices
  */
+import { nextBillingDay, runInvoicePlans } from '../src/services/invoicePlans.js'
 import { dbRaw, prisma } from '../src/db.js'
-import { deleteInvoice, nextInvoiceNumber } from '../src/services/invoices.js'
-import { listTime, startTimer, stopEntry, updateTime } from '../src/services/time.js'
+import { deleteInvoice, invoiceFromTime, nextInvoiceNumber } from '../src/services/invoices.js'
+import { listTime, startTimer, stopEntry, timeReport, updateTime } from '../src/services/time.js'
 
 let pass = 0,
   fail = 0
@@ -263,6 +264,80 @@ check(
   'billed',
 )
 
+// Two drafts compete for the same hours across a rate change.
+await dbRaw.timeEntry.createMany({
+  data: [10000, 12000, 10000].map((rateCents, i) => ({
+    projectId: project.id,
+    clientId: client.id,
+    rateCents,
+    durationSec: 3600,
+    startedAt: new Date(Date.UTC(2024, 1, 29, i + 8)),
+    endedAt: new Date(Date.UTC(2024, 1, 29, i + 9)),
+  })),
+})
+const report = await timeReport('2024-02-01', '2024-02-29')
+check('Auswertung verwendet gebuchte Stundensätze', report.totalValueCents, 32000)
+check('alle Stunden sind offen', report.unbilledSeconds, 10800)
+check('alle Buchungen im Bericht', report.entryCount, 3)
+const createDraft = () =>
+  invoiceFromTime(
+    {
+      clientId: client.id,
+      from: '2024-02-01',
+      to: '2024-02-29',
+      groupByProject: true,
+    },
+    'Europe/Berlin',
+  )
+const attempts = await Promise.allSettled([createDraft(), createDraft()])
+check(
+  'nur ein Entwurf beansprucht die Zeiten',
+  attempts.filter((a) => a.status === 'fulfilled').length,
+  1,
+)
+const winner = attempts.find((a) => a.status === 'fulfilled')
+if (winner?.status === 'fulfilled') {
+  check('je Stundensatz eine Position', winner.value.items.length, 2)
+  check('beide Stundensätze bleiben erhalten', winner.value.subtotalCents, 32000)
+  check(
+    'alle Zeiten gehören zum selben Entwurf',
+    await dbRaw.timeEntry.count({
+      where: { invoiceItemId: { in: winner.value.items.map((i) => i.id) } },
+    }),
+    3,
+  )
+}
+
+check(
+  'abgerechnete Stunden sind nicht mehr offen',
+  (await timeReport('2024-02-01', '2024-02-29')).unbilledSeconds,
+  0,
+)
+check('Monatsende im Schaltjahr', nextBillingDay('2024-01-31', 1, 31), '2024-02-29')
+check('ursprünglicher Tag nach Februar', nextBillingDay('2024-02-29', 1, 31), '2024-03-31')
+const plan = await dbRaw.invoicePlan.create({
+  data: {
+    clientId: client.id,
+    description: 'Wartung',
+    amountCents: 9900,
+    months: 3,
+    anchorDay: 31,
+    nextOn: '2026-01-31',
+  },
+})
+const run = () => runInvoicePlans(new Date('2026-01-31T12:00Z'))
+const runs = await Promise.all([run(), run()])
+check('zwei Worker, ein Entwurf', runs[0].created + runs[1].created, 1)
+check(
+  'Serie bleibt Entwurf',
+  await dbRaw.invoice.count({
+    where: { intro: 'Serientermin 31.01.2026', status: 'DRAFT', subtotalCents: 9900 },
+  }),
+  1,
+)
+const paused = await dbRaw.invoicePlan.update({ where: { id: plan.id }, data: { active: false } })
+check('Quartalswechsel', paused.nextOn, '2026-04-30')
+check('Pause verhindert Entwurf', (await runInvoicePlans(new Date('2026-05-01'))).created, 0)
 await reset()
 console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`)
 await dbRaw.$disconnect()

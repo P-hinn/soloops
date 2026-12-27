@@ -44,6 +44,7 @@ model Client {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
+  invoicePlans InvoicePlan[]
   contacts    Contact[]
   contracts   Contract[]
   attachments Attachment[]
@@ -1488,4 +1489,19 @@ model AgentStep {
   run         AgentRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
 
   @@unique([runId, attempt, position])
+}
+
+/// Server-only schedule. Each occurrence creates an ordinary, editable draft.
+model InvoicePlan {
+  id          String @id @default(cuid())
+  clientId    String
+  client      Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  description String
+  amountCents Int
+  months      Int
+  anchorDay   Int
+  nextOn      String
+  active      Boolean @default(true)
+
+  @@index([active, nextOn])
 }

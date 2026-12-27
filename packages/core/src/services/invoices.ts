@@ -158,8 +158,10 @@ export type CreateInvoice = {
   items: ItemDraft[]
 }
 
-export async function createInvoice(data: CreateInvoice) {
-  const client = await prisma.client.findUniqueOrThrow({ where: { id: data.clientId } })
+export async function createInvoice(data: CreateInvoice, transaction?: Prisma.TransactionClient) {
+  const client = await (transaction ?? prisma).client.findUniqueOrThrow({
+    where: { id: data.clientId },
+  })
   const defaults = await invoiceDefaults()
 
   const smallBusiness = data.smallBusiness ?? defaults.smallBusiness
@@ -174,7 +176,7 @@ export async function createInvoice(data: CreateInvoice) {
   // A transaction, for the number's sake: it comes from the year's counter,
   // and counter and invoice have to be written together or a create that
   // fails would burn a number.
-  return prisma.$transaction(async (tx) =>
+  const write = async (tx: Prisma.TransactionClient) =>
     tx.invoice.create({
       data: {
         number: await nextInvoiceNumber(tx, defaults.numberPrefix, issueDate.getFullYear()),
@@ -193,8 +195,8 @@ export async function createInvoice(data: CreateInvoice) {
         items: { create: itemRows(data.items) },
       },
       include: { items: true, client: true },
-    }),
-  )
+    })
+  return transaction ? write(transaction) : prisma.$transaction(write)
 }
 
 export type FromTime = {
@@ -237,9 +239,11 @@ export async function invoiceFromTime(data: FromTime, timeZone: string) {
   if (data.groupByProject) {
     const byProject = new Map<string, typeof entries>()
     for (const e of entries) {
-      const list = byProject.get(e.projectId) ?? []
+      // A rate change within one project needs a separate line.
+      const key = `${e.projectId}:${e.rateCents ?? defaults.hourlyRateCents}`
+      const list = byProject.get(key) ?? []
       list.push(e)
-      byProject.set(e.projectId, list)
+      byProject.set(key, list)
     }
     for (const [, list] of byProject) {
       const seconds = list.reduce((s, e) => s + e.durationSec, 0)
@@ -266,7 +270,7 @@ export async function invoiceFromTime(data: FromTime, timeZone: string) {
   } else {
     for (const e of entries) {
       drafts.push({
-        description: `${e.project.key}: ${e.description || e.autoSummary || 'Leistung'} (${e.startedAt.toLocaleDateString('de-DE')})`,
+        description: `${e.project.key}: ${e.description || e.autoSummary || 'Leistung'} (${localDate(e.startedAt, timeZone)})`,
         quantity: secondsToBillableHours(e.durationSec),
         unit: 'Std.',
         unitPriceCents: e.rateCents ?? defaults.hourlyRateCents,
@@ -311,10 +315,14 @@ export async function invoiceFromTime(data: FromTime, timeZone: string) {
         },
       })
       if (draft.timeEntryIds?.length) {
-        await tx.timeEntry.updateMany({
-          where: { id: { in: draft.timeEntryIds } },
+        // Another draft may have claimed these entries since the initial read.
+        const claimed = await tx.timeEntry.updateMany({
+          where: { id: { in: draft.timeEntryIds }, invoiceItemId: null, billable: true },
           data: { invoiceItemId: item.id },
         })
+        if (claimed.count !== draft.timeEntryIds.length) {
+          throw conflict('Zeiten wurden inzwischen geändert oder abgerechnet. Bitte erneut prüfen.')
+        }
       }
     }
 

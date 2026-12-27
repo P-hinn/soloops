@@ -1,3 +1,7 @@
+import { z } from 'zod'
+import { prisma } from '@soloops/core/db.js'
+import { billingDay } from '@soloops/core/services/invoicePlans.js'
+import { invalid } from '@soloops/core/rules.js'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import {
   idParam,
@@ -23,6 +27,38 @@ const routes: FastifyPluginAsyncZod = async (app) => {
   app.addHook('onRequest', app.authenticate)
 
   app.get('/', { schema: { querystring: invoicesQuery } }, async (req) => listInvoices(req.query))
+
+  const planBody = z.object({
+    clientId: z.string().min(1),
+    description: z.string().trim().min(1).max(500),
+    amountCents: z.number().int().positive().max(1000000000),
+    months: z.union([z.literal(1), z.literal(3), z.literal(12)]),
+    nextOn: z.string().date(),
+  })
+  app.get('/plans', async () =>
+    prisma.invoicePlan.findMany({
+      orderBy: { nextOn: 'asc' },
+      include: { client: { select: { name: true, currency: true } } },
+    }),
+  )
+  app.post('/plans', { schema: { body: planBody } }, async (req, reply) => {
+    const data = req.body
+    if (data.nextOn < billingDay(new Date()))
+      throw invalid('Bitte heute oder einen späteren Start wählen.')
+    const plan = await prisma.invoicePlan.create({
+      data: { ...data, anchorDay: Number(data.nextOn.slice(-2)) },
+    })
+    return reply.code(201).send(plan)
+  })
+  app.patch(
+    '/plans/:id',
+    { schema: { params: idParam, body: z.object({ active: z.boolean() }) } },
+    async (req) => prisma.invoicePlan.update({ where: { id: req.params.id }, data: req.body }),
+  )
+  app.delete('/plans/:id', { schema: { params: idParam } }, async (req, reply) => {
+    await prisma.invoicePlan.delete({ where: { id: req.params.id } })
+    return reply.code(204).send()
+  })
 
   app.get('/:id', { schema: { params: idParam } }, async (req) => {
     const { id } = req.params

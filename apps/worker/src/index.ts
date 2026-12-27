@@ -1,4 +1,5 @@
 import { processOne, recoverRuns } from '@soloops/core/services/agentWorker.js'
+import { runInvoicePlans } from '@soloops/core/services/invoicePlans.js'
 import { Queue, Worker } from 'bullmq'
 import IORedis from 'ioredis'
 
@@ -99,6 +100,7 @@ new Worker(
 new Worker(
   'digest',
   async (job) => {
+    if (job.name === 'invoice-plans') return runInvoicePlans()
     if (job.name === 'mark-overdue') {
       const { count } = await prisma.invoice.updateMany({
         where: { status: 'SENT', dueDate: { lt: new Date() } },
@@ -375,6 +377,12 @@ async function scheduleRepeatables(): Promise<Schedules> {
     'activity-prune',
     { pattern: '15 4 * * *' },
     { name: 'prune', opts: { removeOnComplete: 5, removeOnFail: 20 } },
+  )
+
+  await digestQueue.upsertJobScheduler(
+    'invoice-plans',
+    { pattern: '*/15 * * * *' },
+    { name: 'invoice-plans', opts: { removeOnComplete: 5, removeOnFail: 20 } },
   )
 
   // Mark overdue invoices once a day
