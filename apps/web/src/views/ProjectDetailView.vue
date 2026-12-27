@@ -107,6 +107,9 @@ onMounted(load)
         <span class="badge" :class="statusTone(project.status)">
           {{ statusLabel(project.status) }}
         </span>
+        <RouterLink class="btn-ghost" :to="{ path: '/agents', query: { project: project.id } }"
+          >Schaltzentrale</RouterLink
+        >
         <button class="btn-ghost" @click="editing = !editing">
           {{ editing ? 'Bearbeiten beenden' : 'Bearbeiten' }}
         </button>

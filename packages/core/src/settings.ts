@@ -154,6 +154,26 @@ export const REGISTRY = {
     env: 'ANTHROPIC_MODEL',
     label: 'Anthropic-Modell',
   },
+  'keys.openai': {
+    schema: z.string().trim().min(10),
+    secret: true,
+    env: 'OPENAI_API_KEY',
+    label: 'OpenAI API',
+    hint: 'Für Aufträge in der Schaltzentrale. Abrechnung über die API.',
+  },
+  'keys.openaiModel': {
+    schema: z.string().trim().min(3),
+    env: 'OPENAI_MODEL',
+    label: 'OpenAI-Modell',
+  },
+  'keys.xai': {
+    schema: z.string().trim().min(10),
+    secret: true,
+    env: 'XAI_API_KEY',
+    label: 'Grok API',
+    hint: 'API-Schlüssel für Grok. Nur freigegebene Inhalte übermitteln.',
+  },
+  'keys.xaiModel': { schema: z.string().trim().min(3), env: 'XAI_MODEL', label: 'Grok-Modell' },
   'keys.uptimerobot': {
     schema: z.string().min(10),
     secret: true,
@@ -456,6 +476,10 @@ export async function serviceKeys() {
   return {
     anthropic: text('keys.anthropic'),
     anthropicModel: text('keys.anthropicModel'),
+    openai: text('keys.openai'),
+    openaiModel: text('keys.openaiModel'),
+    xai: text('keys.xai'),
+    xaiModel: text('keys.xaiModel'),
     uptimerobot: text('keys.uptimerobot'),
     github: text('keys.github'),
     gitlab: text('keys.gitlab'),

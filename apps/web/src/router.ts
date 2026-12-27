@@ -21,6 +21,7 @@ const routes = [
     name: 'meeting',
     component: () => import('@/views/MeetingDetailView.vue'),
   },
+  { path: '/agents', name: 'agents', component: () => import('@/views/AgentsView.vue') },
   { path: '/tasks', name: 'tasks', component: () => import('@/views/TasksView.vue') },
   { path: '/notes', name: 'notes', component: () => import('@/views/NotesView.vue') },
   { path: '/projects', name: 'projects', component: () => import('@/views/ProjectsView.vue') },

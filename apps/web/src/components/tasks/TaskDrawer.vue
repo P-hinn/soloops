@@ -155,6 +155,12 @@ watch(() => props.taskId, load)
       >
         <span class="eyebrow">Aufgabe</span>
         <span v-if="isRunning" class="badge badge-acid">Timer läuft</span>
+        <RouterLink
+          v-if="task && !task.done"
+          class="btn-xs"
+          :to="{ path: '/agents', query: { task: task.id, project: task.projectId || undefined } }"
+          >KI-Auftrag</RouterLink
+        >
         <button class="btn-xs ml-auto" @click="emit('close')">Schließen ✕</button>
       </header>
 

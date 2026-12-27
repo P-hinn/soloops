@@ -1,3 +1,4 @@
+import { processOne, recoverRuns } from '@soloops/core/services/agentWorker.js'
 import { Queue, Worker } from 'bullmq'
 import IORedis from 'ioredis'
 
@@ -425,11 +426,37 @@ function watchSchedules(planned: Schedules) {
 const { deviceId } = await initSync('worker')
 log('worker', `Sync-Geraet ${deviceId}`)
 
+// One paid job at a time per worker. Only availability travels over Redis.
+let closing = false
+async function agentLoop() {
+  let nextRecovery = 0
+  while (!closing) {
+    try {
+      if (Date.now() >= nextRecovery) {
+        await recoverRuns()
+        nextRecovery = Date.now() + 60_000
+      }
+      if (await processOne()) continue
+    } catch {
+      log('agents', 'Auftrag konnte nicht bearbeitet werden. Datenbank prüfen.')
+    }
+    await new Promise((resolve) => setTimeout(resolve, 3000))
+  }
+}
+function pulse() {
+  if (connection.status === 'ready')
+    void connection.set('soloops:agent-worker', '1', 'EX', 45).catch(() => {})
+}
+pulse()
+const heartbeat = setInterval(pulse, 15000)
+void agentLoop()
 watchSchedules(await scheduleRepeatables())
 log('worker', 'bereit')
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {
+    closing = true
+    clearInterval(heartbeat)
     await connection.quit()
     await prisma.$disconnect()
     process.exit(0)

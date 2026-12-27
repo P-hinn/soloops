@@ -46,6 +46,7 @@ export type NewTask = {
 export async function createTask<T extends Prisma.ActionItemInclude>(
   input: NewTask,
   include?: T,
+  agentRun?: Prisma.AgentRunUncheckedCreateWithoutTaskInput,
 ): Promise<ActionItem> {
   const meeting = input.meetingId
     ? await prisma.meeting.findUniqueOrThrow({ where: { id: input.meetingId } })
@@ -66,6 +67,7 @@ export async function createTask<T extends Prisma.ActionItemInclude>(
 
   return prisma.actionItem.create({
     data: {
+      ...(agentRun ? { agentRuns: { create: agentRun } } : {}),
       title: input.title,
       done: input.done ?? false,
       status,

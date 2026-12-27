@@ -33,6 +33,12 @@ const schema = z.object({
   ANTHROPIC_API_KEY: z.string().optional(),
   ANTHROPIC_MODEL: z.string().default('claude-opus-5'),
 
+  OPENAI_API_KEY: z.string().optional(),
+  OPENAI_MODEL: z.string().default('gpt-5-mini'),
+  XAI_API_KEY: z.string().optional(),
+  XAI_MODEL: z.string().default('grok-4.7'),
+  SOLOOPS_CODE_ROUTINES: z.string().optional(),
+
   UPTIMEROBOT_API_KEY: z.string().optional(),
   UPTIME_POLL_CRON: z.string().default('*/5 * * * *'),
 
