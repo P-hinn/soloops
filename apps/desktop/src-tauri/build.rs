@@ -23,6 +23,7 @@ fn main() {
             "timer_start",
             "timer_stop",
             "timer_commits",
+            "show_backup",
             "backup_status",
             "backup_configure",
             "backup_now",

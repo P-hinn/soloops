@@ -1,0 +1,7 @@
+{
+  "identifier": "show-backup",
+  "description": "Open the native backup window. Restore and configuration stay native.",
+  "windows": ["main"],
+  "remote": { "urls": ["http://localhost:*"] },
+  "permissions": ["allow-show-backup"]
+}

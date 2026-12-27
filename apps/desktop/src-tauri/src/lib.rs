@@ -293,6 +293,11 @@ fn kill_port(port: u16, state: tauri::State<Runtime>) -> Result<String, String> 
 }
 
 /// A second window, deliberately small. It shows what `npm run ports` shows.
+#[tauri::command]
+fn show_backup(app: AppHandle) {
+    open_backup_window(&app);
+}
+
 fn open_backup_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("backup") {
         let _ = window.show();
@@ -1221,6 +1226,7 @@ pub fn run() {
             tracker_snap,
             tracker_expand,
             tracker_hide,
+            show_backup,
             backup_status,
             backup_configure,
             backup_now,
