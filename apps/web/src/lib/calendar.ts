@@ -199,3 +199,12 @@ export function chipStyle(color: string): {
     color: isLight ? '#171714' : color,
   }
 }
+
+export function bookingPeriod(period: 'today' | 'week' | 'month' | 'previous', now = new Date()) {
+  const first = startOfMonth(now)
+  if (period === 'previous') {
+    return { from: dayKeyLocal(addMonths(first, -1)), to: dayKeyLocal(addDays(first, -1)) }
+  }
+  const start = period === 'week' ? startOfWeek(now) : period === 'month' ? first : now
+  return { from: dayKeyLocal(start), to: dayKeyLocal(now) }
+}

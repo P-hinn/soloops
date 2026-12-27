@@ -295,41 +295,54 @@ export async function listTime(q: TimeFilter) {
 /** Weekly/monthly report, grouped by project. */
 export async function timeReport(from: string, to: string, billableOnly = false) {
   const defaults = await invoiceDefaults()
+  const where = {
+    startedAt: startedWithin(from, to),
+    endedAt: { not: null },
+    ...(billableOnly ? { billable: true } : {}),
+  }
   const grouped = await prisma.timeEntry.groupBy({
-    by: ['projectId'],
-    where: {
-      startedAt: startedWithin(from, to),
-      endedAt: { not: null },
-      ...(billableOnly ? { billable: true } : {}),
-    },
+    by: ['projectId', 'rateCents'],
+    where,
     _sum: { durationSec: true },
     _count: true,
   })
-
+  // The list is paginated. Totals must include older bookings too.
+  const unbilled = await prisma.timeEntry.aggregate({
+    where: { ...where, billable: true, invoiceItemId: null },
+    _sum: { durationSec: true },
+  })
+  const totals = new Map<string, { entries: number; seconds: number; centSeconds: number }>()
+  for (const group of grouped) {
+    const total = totals.get(group.projectId) ?? { entries: 0, seconds: 0, centSeconds: 0 }
+    const seconds = group._sum.durationSec ?? 0
+    total.seconds += seconds
+    total.entries += group._count
+    total.centSeconds += seconds * (group.rateCents ?? defaults.hourlyRateCents)
+    totals.set(group.projectId, total)
+  }
   const projects = await prisma.project.findMany({
-    where: { id: { in: grouped.map((g) => g.projectId) } },
+    where: { id: { in: [...totals.keys()] } },
     include: { client: { select: { name: true } } },
   })
-
-  const rows = grouped.map((g) => {
-    const project = projects.find((p) => p.id === g.projectId)
-    const seconds = g._sum.durationSec ?? 0
-    const rate = project?.hourlyRateCents ?? defaults.hourlyRateCents
+  const rows = projects.map((project) => {
+    const { entries, seconds, centSeconds } = totals.get(project.id)!
     return {
-      projectId: g.projectId,
-      projectKey: project?.key ?? '?',
-      projectName: project?.name ?? 'Unbekannt',
-      clientName: project?.client?.name ?? null,
-      entries: g._count,
+      projectId: project.id,
+      projectKey: project.key,
+      projectName: project.name,
+      clientName: project.client?.name ?? null,
+      entries,
       seconds,
       hours: Math.round((seconds / 3600) * 100) / 100,
-      valueCents: Math.round((seconds / 3600) * rate),
+      valueCents: Math.round(centSeconds / 3600),
     }
   })
 
   return {
     from,
     to,
+    unbilledSeconds: unbilled._sum.durationSec ?? 0,
+    entryCount: rows.reduce((s, r) => s + r.entries, 0),
     totalSeconds: rows.reduce((s, r) => s + r.seconds, 0),
     totalValueCents: rows.reduce((s, r) => s + r.valueCents, 0),
     rows: rows.sort((a, b) => b.seconds - a.seconds),

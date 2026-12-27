@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { bookingPeriod } from '@/lib/calendar'
 import { api } from '@/api'
 import { useLiveRefresh } from '@/lib/live'
 import { useTimer } from '@/stores/timer'
@@ -30,6 +31,10 @@ type Entry = {
 }
 type Project = { id: string; key: string; name: string }
 type Report = {
+  from: string
+  to: string
+  entryCount: number
+  unbilledSeconds: number
   totalSeconds: number
   totalValueCents: number
   rows: {
@@ -47,9 +52,21 @@ const entries = ref<Entry[]>([])
 const projects = ref<Project[]>([])
 const report = ref<Report | null>(null)
 
-const today = new Date()
-const from = ref(new Date(today.getFullYear(), today.getMonth(), 1).toISOString().slice(0, 10))
-const to = ref(today.toISOString().slice(0, 10))
+const initial = bookingPeriod('month')
+const from = ref(initial.from)
+const to = ref(initial.to)
+const presets = { today: 'Heute', week: 'Diese Woche', month: 'Dieser Monat', previous: 'Vormonat' }
+
+function chosen(key: keyof typeof presets) {
+  const period = bookingPeriod(key)
+  return from.value === period.from && to.value === period.to
+}
+function selectPeriod(key: keyof typeof presets) {
+  const period = bookingPeriod(key)
+  from.value = period.from
+  to.value = period.to
+  void load()
+}
 
 const manual = ref({ projectId: '', description: '', startedAt: '', endedAt: '', billable: true })
 const showManual = ref(false)
@@ -61,23 +78,43 @@ const showManual = ref(false)
 const durationOf = (e: Entry) =>
   !e.endedAt && timer.running?.id === e.id ? timer.elapsedSec : e.durationSec
 
-const unbilledSec = computed(() =>
-  entries.value
-    .filter((e) => e.billable && !e.invoiceItemId)
-    .reduce((s, e) => s + durationOf(e), 0),
+const running = computed(() => entries.value.find((e) => !e.endedAt))
+const entryCount = computed(() => (report.value?.entryCount ?? 0) + (running.value ? 1 : 0))
+const unbilledSec = computed(
+  () =>
+    (report.value?.unbilledSeconds ?? 0) +
+    (running.value?.billable ? durationOf(running.value) : 0),
 )
 
+let requestId = 0
+const rangeError = ref('')
 async function load() {
-  const range = {
-    from: new Date(from.value).toISOString(),
-    to: new Date(`${to.value}T23:59:59`).toISOString(),
+  const id = ++requestId
+  const range = { from: from.value, to: to.value }
+  rangeError.value =
+    !range.from || !range.to
+      ? 'Bitte beide Daten wählen.'
+      : range.from > range.to
+        ? 'Das Enddatum liegt vor dem Startdatum.'
+        : ''
+  if (report.value?.from !== range.from || report.value?.to !== range.to) {
+    entries.value = []
+    report.value = null
   }
-  const [rows, summary] = await Promise.all([
-    api.get<Entry[]>('/api/time', range),
-    api.get<Report>('/api/time/report', range),
-  ])
-  entries.value = rows
-  report.value = summary
+  if (rangeError.value) return
+  try {
+    const [rows, summary] = await Promise.all([
+      api.get<Entry[]>('/api/time', range),
+      api.get<Report>('/api/time/report', range),
+    ])
+    if (id !== requestId) return
+    entries.value = rows
+    report.value = summary
+  } catch {
+    if (id !== requestId) return
+    rangeError.value = 'Zeiten konnten nicht geladen werden.'
+    return
+  }
   // A timer started in another window or in the macOS app belongs here too.
   await timer.refresh()
 }
@@ -177,7 +214,7 @@ onMounted(async () => {
       </div>
     </form>
 
-    <div class="mb-4 flex items-end gap-3">
+    <div data-tour="periods" class="mb-4 flex flex-wrap items-end gap-3">
       <div>
         <label for="time-from" class="label">Von</label>
         <input id="time-from" v-model="from" type="date" class="input" @change="load" />
@@ -186,17 +223,38 @@ onMounted(async () => {
         <label for="time-to" class="label">Bis</label>
         <input id="time-to" v-model="to" type="date" class="input" @change="load" />
       </div>
+      <div
+        role="group"
+        aria-label="Zeitraum"
+        class="flex flex-wrap gap-1 rounded-xl border border-line bg-raised p-1"
+      >
+        <button
+          v-for="(label, key) in presets"
+          :key="key"
+          class="rounded-lg px-3 py-1.5 text-sm"
+          :aria-pressed="chosen(key)"
+          :class="chosen(key) ? 'bg-ink text-paper' : 'text-soft hover:bg-paper-2'"
+          @click="selectPeriod(key)"
+        >
+          {{ label }}
+        </button>
+      </div>
     </div>
+    <p v-if="rangeError" role="alert" class="mb-4 text-sm text-bad">{{ rangeError }}</p>
 
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <StatCard label="Zeitraum gesamt" :value="formatDuration(report?.totalSeconds ?? 0) + ' h'" />
       <StatCard label="Gegenwert" :value="formatMoney(report?.totalValueCents ?? 0)" />
       <StatCard label="Nicht abgerechnet" :value="formatDuration(unbilledSec) + ' h'" tone="warn" />
-      <StatCard label="Einträge" :value="String(entries.length)" />
+      <StatCard label="Einträge" :value="String(entryCount)" />
     </div>
 
-    <div class="mt-4 grid gap-4 lg:grid-cols-[1fr_320px]">
-      <div class="border-t border-line-strong">
+    <div class="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div class="min-w-0 overflow-x-auto rounded-xl border border-line bg-raised">
+        <p v-if="entryCount > entries.length" class="my-3 text-sm text-muted">
+          Die Liste zeigt die letzten {{ entries.length }} von {{ entryCount }} Einträgen. Die
+          Summen gelten für den gesamten Zeitraum.
+        </p>
         <table class="table">
           <thead>
             <tr>
