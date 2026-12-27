@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { api } from '@/api'
 import { formatDuration, formatMoney } from '@soloops/shared'
@@ -16,6 +16,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import StatCard from '@/components/StatCard.vue'
 import QuickBar from '@/components/QuickBar.vue'
 import OnboardingChecklist from '@/components/OnboardingChecklist.vue'
+import { useLiveRefresh } from '@/lib/live'
 import { useOnboarding } from '@/stores/onboarding'
 
 type EventLite = {
@@ -56,6 +57,7 @@ type Dashboard = {
     monitorsDown: { id: string; friendlyName: string }[]
     failedRuns: { id: string; branch: string; url: string | null; repo: { slug: string } }[]
   }
+  openActionCount: number
   openActions: {
     id: string
     title: string
@@ -67,16 +69,40 @@ type Dashboard = {
 
 const data = ref<Dashboard | null>(null)
 const loading = ref(true)
+const error = ref('')
 const onboarding = useOnboarding()
 
+function refreshCapture() {
+  void load()
+}
+onMounted(() => window.addEventListener('soloops:created', refreshCapture))
+onUnmounted(() => window.removeEventListener('soloops:created', refreshCapture))
+
 async function load() {
-  data.value = await api.get<Dashboard>('/api/dashboard')
-  loading.value = false
-  // Anything newly created may have moved the setup progress along.
+  try {
+    data.value = await api.get<Dashboard>('/api/dashboard')
+    error.value = ''
+  } catch {
+    error.value = 'Die Übersicht konnte nicht aktualisiert werden.'
+  } finally {
+    loading.value = false
+  }
+}
+async function afterCreation() {
+  await load()
   if (onboarding.loaded) await onboarding.load()
 }
-
 onMounted(load)
+useLiveRefresh(load, 60000)
+
+const priority = computed(() => {
+  const d = data.value
+  if (d?.ops.monitorsDown.length) return { path: '/ops', label: 'Status prüfen' }
+  if (d?.money.overdue.length) return { path: '/invoices', label: 'Rechnungen prüfen' }
+  if (d?.sales.followUps.due.length) return { path: '/leads', label: 'Leads öffnen' }
+  if (d?.time.unbilledCents) return { path: '/invoices?new=1', label: 'Abrechnen' }
+  return { path: '/calendar', label: 'Tag planen' }
+})
 
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })
@@ -85,11 +111,23 @@ const day = (iso: string) =>
 const headline = computed(() => {
   const d = data.value
   if (!d) return ''
-  if (d.ops.monitorsDown.length) return `${d.ops.monitorsDown.length} Dienst(e) sind unten.`
-  if (d.money.overdue.length) return `${d.money.overdue.length} Rechnung(en) überfällig.`
-  if (d.time.unbilledCents > 0)
-    return `${formatMoney(d.time.unbilledCents)} liegen unfakturiert herum.`
-  if (d.today.events.length) return `${d.today.events.length} Termin(e) stehen heute an.`
+  if (d.ops.monitorsDown.length)
+    return d.ops.monitorsDown.length === 1
+      ? 'Ein Dienst ist ausgefallen.'
+      : `${d.ops.monitorsDown.length} Dienste sind ausgefallen.`
+  if (d.money.overdue.length)
+    return d.money.overdue.length === 1
+      ? 'Eine Rechnung ist überfällig.'
+      : `${d.money.overdue.length} Rechnungen sind überfällig.`
+  if (d.sales.followUps.due.length)
+    return d.sales.followUps.due.length === 1
+      ? 'Eine Wiedervorlage ist fällig.'
+      : `${d.sales.followUps.due.length} Wiedervorlagen sind fällig.`
+  if (d.time.unbilledCents > 0) return `${formatMoney(d.time.unbilledCents)} noch abzurechnen.`
+  if (d.today.events.length)
+    return d.today.events.length === 1
+      ? 'Heute steht ein Termin an.'
+      : `${d.today.events.length} Termine stehen heute an.`
   return 'Nichts brennt.'
 })
 
@@ -103,7 +141,7 @@ const week = computed(() => {
   return Array.from({ length: 7 }, (_, i) => {
     const date = addDays(start, i)
     const from = date.getTime()
-    const to = from + 86_400_000
+    const to = addDays(date, 1).getTime()
     const events = (data.value?.weekEvents ?? []).filter((e) => {
       // All-day items are calendar days, not instants — otherwise every one
       // of them spills two hours into the next day at UTC+2.
@@ -120,32 +158,110 @@ const week = computed(() => {
 <template>
   <div>
     <PageHeader
-      eyebrow="Lage"
       title="Dashboard"
-      :subtitle="`${data?.activeProjects ?? 0} aktive Projekte`"
+      :subtitle="
+        new Date().toLocaleDateString('de-DE', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        })
+      "
     >
       <template #actions>
-        <RouterLink to="/calendar" class="btn-ghost">Kalender</RouterLink>
-        <RouterLink to="/invoices" class="btn-primary">
-          <span>Abrechnen</span><span aria-hidden="true">↗</span>
-        </RouterLink>
+        <RouterLink to="/projects" class="btn-ghost">{{
+          data?.activeProjects === 1
+            ? '1 aktives Projekt'
+            : (data?.activeProjects ?? 0) + ' aktive Projekte'
+        }}</RouterLink>
+        <RouterLink to="/time" class="btn-primary">Zeiten erfassen</RouterLink>
       </template>
     </PageHeader>
-
     <OnboardingChecklist class="mb-5" />
-    <QuickBar class="mb-10" @created="load" />
-
-    <p v-if="loading" class="text-sm text-muted">Lade …</p>
-
-    <template v-else-if="data">
-      <!-- The headline carries the page -->
-      <p
-        class="mb-10 max-w-4xl font-display text-[2.75rem] font-semibold leading-[1.05] tracking-[-0.03em]"
-      >
-        {{ headline }}
-      </p>
-
-      <div class="grid grid-cols-2 gap-x-8 gap-y-8 lg:grid-cols-4">
+    <p v-if="loading" role="status" class="text-sm text-muted">Übersicht wird geladen …</p>
+    <p v-if="error" role="alert" class="card mb-4 text-sm">
+      {{ error }} <button class="btn-xs" @click="load">Erneut versuchen</button>
+    </p>
+    <template v-if="data">
+      <section data-tour="focus" class="mb-4">
+        <RouterLink
+          :to="priority.path"
+          class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-ink px-5 py-4 text-paper"
+        >
+          <div class="flex items-center gap-3">
+            <span class="size-2.5 shrink-0 rounded-full bg-acid" />
+            <h2 class="text-lg tracking-tight sm:text-xl">{{ headline }}</h2>
+          </div>
+          <span class="text-sm font-medium text-acid">{{ priority.label }} ↗</span>
+        </RouterLink>
+        <div class="grid gap-4 lg:grid-cols-2">
+          <section class="min-w-0 rounded-xl border border-line bg-raised px-5 py-4">
+            <div class="mb-2 flex items-center justify-between gap-2">
+              <h2 class="text-lg">
+                Heute <span class="ml-1 text-sm text-muted">{{ data.today.events.length }}</span>
+              </h2>
+              <RouterLink class="text-sm text-blue hover:underline" to="/calendar"
+                >Kalender ↗</RouterLink
+              >
+            </div>
+            <ul
+              v-if="data.today.events.length"
+              class="max-h-48 divide-y divide-line overflow-y-auto"
+            >
+              <li v-for="e in data.today.events" :key="e.id">
+                <RouterLink
+                  :to="{ path: '/calendar', query: { event: e.id } }"
+                  class="flex items-center gap-3 py-3 text-sm hover:text-blue"
+                >
+                  <span class="w-16 shrink-0 text-xs tabular-nums text-soft">{{
+                    e.allDay ? 'Ganztägig' : fmtTime(new Date(e.startsAt))
+                  }}</span>
+                  <span
+                    class="h-5 w-1 shrink-0 rounded-full"
+                    :style="{ background: e.project?.color ?? 'var(--color-blue)' }"
+                  />
+                  <span class="truncate">{{ e.title }}</span
+                  ><span v-if="e.project" class="badge ml-auto">{{ e.project.key }}</span>
+                </RouterLink>
+              </li>
+            </ul>
+            <p v-else class="py-4 text-sm text-muted">Heute sind keine Termine geplant.</p>
+          </section>
+          <section class="min-w-0 rounded-xl border border-line bg-raised px-5 py-4">
+            <div class="mb-2 flex items-center justify-between gap-2">
+              <h2 class="text-lg">
+                Offene Aufgaben
+                <span class="ml-1 text-sm text-muted">{{
+                  data.openActionCount ?? data.openActions.length
+                }}</span>
+              </h2>
+              <RouterLink class="text-sm text-blue hover:underline" to="/tasks"
+                >Alle ansehen ↗</RouterLink
+              >
+            </div>
+            <ul
+              v-if="data.openActions.length"
+              class="max-h-48 divide-y divide-line overflow-y-auto"
+            >
+              <li v-for="task in data.openActions" :key="task.id">
+                <RouterLink
+                  :to="{ path: '/tasks', query: { task: task.id } }"
+                  class="flex items-center gap-2 py-3 text-sm hover:text-blue"
+                >
+                  <span class="min-w-0 flex-1 truncate">{{ task.title }}</span>
+                  <span v-if="task.project" class="badge">{{ task.project.key }}</span>
+                  <span v-if="task.dueOn" class="shrink-0 text-xs text-soft">{{
+                    day(task.dueOn)
+                  }}</span>
+                </RouterLink>
+              </li>
+            </ul>
+            <p v-else class="py-4 text-sm text-muted">Alle Aufgaben erledigt.</p>
+          </section>
+        </div>
+      </section>
+      <QuickBar class="mb-5" @created="afterCreation" />
+      <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard label="Diese Woche" :value="formatDuration(data.time.weekSec) + ' h'" />
         <StatCard label="Diesen Monat" :value="formatDuration(data.time.monthSec) + ' h'" />
         <StatCard
@@ -165,12 +281,12 @@ const week = computed(() => {
       <RouterLink
         v-if="data.sales.openCount"
         to="/leads"
-        class="mt-8 flex flex-wrap items-baseline gap-x-8 gap-y-2 border-t border-line pt-3 text-sm hover:text-ink"
+        class="mt-4 flex flex-wrap items-baseline gap-x-5 gap-y-2 rounded-xl border border-line bg-raised px-5 py-3 text-sm hover:border-line-strong"
       >
         <span class="eyebrow-muted">Vertrieb</span>
         <span>
           <strong class="font-display tabular-nums">{{ data.sales.openCount }}</strong>
-          offene Chancen
+          {{ data.sales.openCount === 1 ? 'offene Chance' : 'offene Chancen' }}
         </span>
         <span>
           <strong class="font-display tabular-nums">
@@ -226,7 +342,7 @@ const week = computed(() => {
       <!-- ================================================================= -->
       <!-- The next seven days — the calendar in miniature                    -->
       <!-- ================================================================= -->
-      <section class="mt-12">
+      <section class="mt-7">
         <div class="mb-3 flex items-baseline justify-between">
           <h2 class="eyebrow">Nächste sieben Tage</h2>
           <RouterLink to="/calendar" class="text-xs text-muted hover:text-blue">
@@ -234,11 +350,11 @@ const week = computed(() => {
           </RouterLink>
         </div>
 
-        <div class="tile-grid grid-cols-7">
+        <div class="tile-grid grid-cols-[repeat(7,minmax(96px,1fr))] overflow-x-auto rounded-xl">
           <div
             v-for="col in week"
             :key="col.date.toISOString()"
-            class="min-h-40 bg-raised p-2"
+            class="min-h-28 bg-raised p-2.5"
             :class="[
               isToday(col.date) ? '!bg-acid/30' : '',
               !isToday(col.date) && isWeekend(col.date) ? '!bg-shell/50' : '',
@@ -286,8 +402,8 @@ const week = computed(() => {
       <!-- ================================================================= -->
       <!-- Money, operations, action items                                    -->
       <!-- ================================================================= -->
-      <div class="tile-grid mt-8 lg:grid-cols-3">
-        <section class="tile">
+      <div class="mt-5 grid gap-4 lg:grid-cols-3">
+        <section class="card min-w-0">
           <h2 class="eyebrow mb-4">Geld</h2>
 
           <div v-if="data.money.overdue.length">
@@ -301,7 +417,13 @@ const week = computed(() => {
                     {{ formatMoney(i.totalCents) }}
                   </span>
                 </RouterLink>
-                <span class="text-xs text-muted">seit {{ i.daysLate }} Tagen</span>
+                <span class="text-xs text-muted">{{
+                  i.daysLate === 0
+                    ? 'heute fällig'
+                    : i.daysLate === 1
+                      ? 'seit einem Tag'
+                      : 'seit ' + i.daysLate + ' Tagen'
+                }}</span>
               </li>
             </ul>
           </div>
@@ -312,13 +434,13 @@ const week = computed(() => {
             <div class="font-display text-2xl font-semibold tabular-nums">
               {{ formatMoney(data.time.unbilledCents) }}
             </div>
-            <RouterLink to="/invoices" class="btn-acid mt-3">
+            <RouterLink to="/invoices?new=1" class="btn-acid mt-3">
               <span>Rechnung erstellen</span><span aria-hidden="true">↗</span>
             </RouterLink>
           </div>
         </section>
 
-        <section class="tile">
+        <section class="card min-w-0">
           <h2 class="eyebrow mb-4">Betrieb</h2>
 
           <template v-if="!allGreen">
@@ -348,28 +470,12 @@ const week = computed(() => {
           </div>
         </section>
 
-        <section class="tile">
-          <div class="mb-4 flex items-baseline justify-between">
-            <h2 class="eyebrow">Offene Punkte</h2>
-            <RouterLink to="/tasks" class="btn-xs">Alle Aufgaben</RouterLink>
-          </div>
-          <ul v-if="data.openActions.length" class="space-y-2">
-            <li
-              v-for="a in data.openActions"
-              :key="a.id"
-              class="flex items-start gap-2 border-b border-line pb-2 text-sm last:border-0"
-            >
-              <span v-if="a.project" class="badge shrink-0">{{ a.project.key }}</span>
-              <span class="min-w-0 flex-1">{{ a.title }}</span>
-              <span v-if="a.dueOn" class="font-display text-xs tabular-nums text-muted">
-                {{ day(a.dueOn) }}
-              </span>
-            </li>
-          </ul>
-          <p v-else class="text-sm text-muted">Nichts offen.</p>
-
+        <section class="card min-w-0">
+          <h2 class="eyebrow mb-4">Nächste Meetings</h2>
+          <p v-if="!data.upcomingMeetings.length" class="text-sm text-muted">
+            Keine Meetings geplant.
+          </p>
           <template v-if="data.upcomingMeetings.length">
-            <h3 class="eyebrow-muted mt-6 mb-2">Nächste Meetings</h3>
             <ul class="space-y-1.5">
               <li v-for="m in data.upcomingMeetings" :key="m.id" class="text-sm">
                 <RouterLink :to="`/meetings/${m.id}`" class="hover:text-blue">

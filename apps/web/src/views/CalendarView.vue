@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRoute } from 'vue-router'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api } from '@/api'
 import {
@@ -23,6 +24,8 @@ import {
   startOfWeek,
 } from '@/lib/calendar'
 import { ask } from '@/dialog'
+
+const route = useRoute()
 
 type EventItem = {
   id: string
@@ -325,6 +328,9 @@ onMounted(async () => {
   await load()
   await nextTick()
   scrollToWorkday()
+  if (route.query.new) openForm()
+  else if (route.query.event)
+    selected.value = events.value.find((event) => event.id === route.query.event) ?? null
   clock = setInterval(() => (now.value = new Date()), 60_000)
 })
 

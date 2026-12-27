@@ -148,13 +148,19 @@ const willCreate = computed(() => {
 </script>
 
 <template>
-  <section data-tour="quickbar" class="border-2 border-ink bg-raised shadow-[var(--shadow-raise)]">
+  <section class="rounded-xl border border-line bg-raised">
     <!-- Input -->
-    <form class="flex items-stretch gap-0 border-b border-line" @submit.prevent="askPlan">
+    <form
+      v-if="aiReady"
+      data-tour="quickbar"
+      class="flex items-stretch gap-0 border-b border-line"
+      @submit.prevent="askPlan"
+    >
       <span class="flex items-center pl-4 pr-2 font-display text-lg text-blue">✳</span>
       <input
         v-model="text"
-        class="flex-1 bg-transparent py-4 text-base text-ink outline-none placeholder:text-muted/70"
+        aria-label="Mit KI planen"
+        class="min-w-0 flex-1 bg-transparent py-3 text-base text-ink outline-none placeholder:text-muted/70"
         :placeholder="placeholder"
         :disabled="!aiReady || busy"
       />
@@ -165,11 +171,8 @@ const willCreate = computed(() => {
     </form>
 
     <!-- Quick actions -->
-    <div
-      data-tour="quick-actions"
-      class="flex flex-wrap items-center gap-2 border-b border-line bg-shell/50 px-4 py-2.5"
-    >
-      <span class="eyebrow-muted mr-1">Schnell</span>
+    <div data-tour="quick-actions" class="flex flex-wrap items-center gap-2 px-4 py-2.5">
+      <span class="eyebrow-muted mr-1">Schnellaktionen</span>
       <button
         v-if="timer.running"
         class="btn-xs !border-ink !bg-acid !text-ink"
@@ -177,25 +180,21 @@ const willCreate = computed(() => {
       >
         ■ Timer stoppen · {{ timer.display }}
       </button>
-      <button v-if="!timer.running" class="btn-xs" @click="router.push('/time')">
-        ▶ Timer starten
-      </button>
-      <button class="btn-xs" @click="router.push('/meetings')">+ Meeting</button>
-      <button class="btn-xs" @click="router.push('/calendar')">+ Termin</button>
-      <button class="btn-xs" @click="router.push('/notes')">+ Notiz</button>
-      <button class="btn-xs" @click="router.push('/invoices')">€ Abrechnen</button>
-
-      <span class="ml-auto hidden gap-1 lg:flex">
+      <button class="btn-xs" @click="router.push('/meetings?new=1')">+ Meeting</button>
+      <button class="btn-xs" @click="router.push('/calendar?new=1')">+ Termin</button>
+      <button class="btn-xs" @click="router.push('/notes?new=1')">+ Notiz</button>
+      <button class="btn-xs" @click="router.push('/invoices?new=1')">+ Rechnung aus Zeiten</button>
+      <details v-if="aiReady" class="basis-full text-xs text-muted">
+        <summary>Beispiele für die KI-Planung</summary>
         <button
           v-for="ex in examples"
           :key="ex"
-          class="max-w-56 truncate text-left text-[11px] text-muted underline decoration-line underline-offset-2 hover:text-blue"
-          :title="ex"
+          class="block py-1 text-left hover:text-blue"
           @click="text = ex"
         >
           {{ ex }}
         </button>
-      </span>
+      </details>
     </div>
 
     <!-- Errors -->

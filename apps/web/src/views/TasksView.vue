@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import { useTimer } from '@/stores/timer'
@@ -33,6 +33,10 @@ const projects = ref<Project[]>([])
 const clients = ref<Client[]>([])
 const view = ref<'board' | 'list'>(localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'board')
 const openId = ref<string | null>(typeof route.query.task === 'string' ? route.query.task : null)
+function closeTask() {
+  openId.value = null
+  if (route.query.task) void router.replace({ query: { ...route.query, task: undefined } })
+}
 const showNew = ref(false)
 const busy = ref(false)
 const error = ref('')
@@ -85,6 +89,12 @@ const stats = computed(() => {
   const tracked = visible.value.reduce((sum, t) => sum + t.trackedSec, 0)
   return { open: open.value.length, overdue: overdue.length, soon: soon.length, noDate, tracked }
 })
+
+function refreshCapture(event: Event) {
+  if ((event as CustomEvent).detail === 'tasks') void load()
+}
+onMounted(() => window.addEventListener('soloops:created', refreshCapture))
+onUnmounted(() => window.removeEventListener('soloops:created', refreshCapture))
 
 async function load() {
   const [list, projectList, clientList] = await Promise.all([
@@ -339,7 +349,7 @@ onMounted(load)
       :task-id="openId"
       :projects="projects"
       :clients="clients"
-      @close="openId = null"
+      @close="closeTask"
       @changed="load"
     />
   </div>

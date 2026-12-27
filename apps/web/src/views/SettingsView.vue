@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { api } from '@/api'
+import { version } from '@/lib/release'
 import PageHeader from '@/components/PageHeader.vue'
 import CalendarAccounts from '@/components/CalendarAccounts.vue'
 import MailAccounts from '@/components/MailAccounts.vue'
@@ -11,6 +12,31 @@ import SettingsForm from '@/components/SettingsForm.vue'
 import SettingsSection from '@/components/SettingsSection.vue'
 import { useOnboarding } from '@/stores/onboarding'
 
+const filter = ref('')
+const sections = {
+  backups: 'Backups und Wiederherstellung iCloud Sicherung Mac',
+  invoicing: 'Rechnungen stellen Firma Absender Adresse Steuer Konto IBAN Zahlungsziel Stundensatz',
+  accounts: 'Postfach Kalender E-Mail IMAP Gmail Apple Google',
+  services: 'Angebundene Dienste Schlüssel KI Anthropic Github Gitlab Lexoffice Video API Uptime',
+  intervals: 'Intervalle Hintergrundläufe Zeitplan Cron Taktung',
+  access: 'Zugang Geräte Passwort Sicherheit Claude MCP Sync',
+  onboarding: 'Einrichtung Tour Rundgang Checkliste',
+}
+const matches = computed(() =>
+  Object.entries(sections)
+    .filter(([, label]) => label.toLowerCase().includes(filter.value.trim().toLowerCase()))
+    .map(([id]) => id),
+)
+const desktop = window.__TAURI__
+const backupError = ref('')
+async function showBackup() {
+  try {
+    await desktop?.core.invoke('show_backup')
+  } catch {
+    backupError.value =
+      'Bitte im Mac-Menü „Backup & iCloud …“ öffnen oder die Mac-App aktualisieren.'
+  }
+}
 const auth = useAuth()
 const onboarding = useOnboarding()
 const current = ref('')
@@ -45,12 +71,48 @@ const featureLabels: Record<string, string> = {
 
 <template>
   <div>
-    <PageHeader title="Einstellungen" :subtitle="auth.me?.email" />
+    <PageHeader title="Einstellungen" :subtitle="auth.me?.email">
+      <template #actions
+        ><button class="btn-ghost" @click="onboarding.releaseOpen = true">
+          Was ist neu? · {{ version }}
+        </button></template
+      >
+    </PageHeader>
+    <input
+      v-model="filter"
+      type="search"
+      class="input mb-4"
+      aria-label="Einstellungen filtern"
+      placeholder="Bereich suchen, z. B. Passwort, Kalender oder Backups"
+    />
+    <p v-if="!matches.length" role="status" class="mb-4 text-sm text-muted">
+      Kein passender Bereich. <button class="btn-xs" @click="filter = ''">Alle anzeigen</button>
+    </p>
+    <section
+      v-show="matches.includes('backups') || onboarding.tourOpen"
+      data-tour="backups"
+      class="card mb-5 flex flex-wrap items-center justify-between gap-4"
+    >
+      <div class="max-w-xl">
+        <h2 class="font-display text-lg font-semibold">Backups und Wiederherstellung</h2>
+        <p class="mt-1 text-sm text-muted">
+          In der Mac-App unter „Backup &amp; iCloud …“ automatische Sicherungen aktivieren,
+          Zielordner wählen oder einen Stand wiederherstellen. Für den Zeitplan muss die App laufen.
+        </p>
+        <p v-if="backupError" class="text-sm text-bad">{{ backupError }}</p>
+      </div>
+      <button v-if="desktop" class="btn-primary" @click="showBackup">Backups öffnen ↗</button>
+    </section>
 
     <!-- Folded by group, because almost everything here is touched once and
          then never again. What an invoice needs is open to begin with; it is
          the only group that blocks something. -->
-    <SettingsSection name="invoicing" title="Rechnungen stellen" open-by-default>
+    <SettingsSection
+      v-show="matches.includes('invoicing')"
+      name="invoicing"
+      title="Rechnungen stellen"
+      open-by-default
+    >
       <SettingsForm
         group="company."
         title="Absenderdaten"
@@ -67,12 +129,20 @@ const featureLabels: Record<string, string> = {
       />
     </SettingsSection>
 
-    <SettingsSection name="accounts" title="Postfach und Kalender">
+    <SettingsSection
+      v-show="matches.includes('accounts')"
+      name="accounts"
+      title="Postfach und Kalender"
+    >
       <MailAccounts class="mb-4" />
       <CalendarAccounts class="mb-4" />
     </SettingsSection>
 
-    <SettingsSection name="services" title="Angebundene Dienste">
+    <SettingsSection
+      v-show="matches.includes('services')"
+      name="services"
+      title="Angebundene Dienste"
+    >
       <section class="card mb-4">
         <h2 class="mb-3 text-sm font-semibold">Was gerade läuft</h2>
         <p class="mb-3 text-xs text-muted">
@@ -116,7 +186,11 @@ const featureLabels: Record<string, string> = {
       />
     </SettingsSection>
 
-    <SettingsSection name="intervals" title="Wie oft nachgesehen wird">
+    <SettingsSection
+      v-show="matches.includes('intervals')"
+      name="intervals"
+      title="Zeitpläne und Intervalle"
+    >
       <SettingsForm
         group="cron."
         title="Taktung der Hintergrundläufe"
@@ -125,7 +199,7 @@ const featureLabels: Record<string, string> = {
       />
     </SettingsSection>
 
-    <SettingsSection name="access" title="Zugang und Geräte">
+    <SettingsSection v-show="matches.includes('access')" name="access" title="Zugang und Geräte">
       <div class="grid gap-4 lg:grid-cols-2">
         <section class="card">
           <h2 class="eyebrow mb-3">Passwort ändern</h2>
@@ -167,6 +241,7 @@ const featureLabels: Record<string, string> = {
          while setting the thing up, and the dashboard carries the checklist
          itself. -->
     <SettingsSection
+      v-show="matches.includes('onboarding')"
       name="onboarding"
       title="Einrichtung"
       :note="onboarding.complete ? 'fertig' : undefined"

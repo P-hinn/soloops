@@ -392,6 +392,8 @@ export const DEFAULT_MOCKS: Mocks = {
     },
   ],
   'GET /api/time/report': {
+    entryCount: 1,
+    unbilledSeconds: 7200,
     totalSeconds: 7200,
     totalValueCents: 19_000,
     rows: [
@@ -405,6 +407,9 @@ export const DEFAULT_MOCKS: Mocks = {
       },
     ],
   },
+  'GET /api/invoices/plans': [],
+  'POST /api/invoices/plans': { id: 'plan1' },
+  'POST /api/action-items': { id: 'new-task' },
   'GET /api/invoices': {
     invoices: [
       {
@@ -719,5 +724,8 @@ export async function mockApi(page: Page, overrides: Mocks = {}) {
 
 /** Start logged in: the token is already in localStorage, the tour is seen. */
 export async function signIn(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('soloops.token', 'e2e-token'))
+  await page.addInitScript(() => {
+    localStorage.setItem('soloops.token', 'e2e-token')
+    localStorage.setItem('soloops.release.0.3.0', 'seen')
+  })
 }

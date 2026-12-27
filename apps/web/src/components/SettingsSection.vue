@@ -51,9 +51,9 @@ function toggle(event: Event) {
 </script>
 
 <template>
-  <details :open="open" class="mb-4 border-t border-line-strong" @toggle="toggle">
+  <details :open="open" class="mb-3 rounded-xl border border-line bg-raised" @toggle="toggle">
     <summary
-      class="flex cursor-pointer list-none items-center gap-2 py-2 select-none hover:text-ink"
+      class="flex cursor-pointer list-none items-center gap-3 px-5 py-4 select-none hover:bg-ink/[0.03]"
     >
       <span
         class="text-muted transition-transform"
@@ -61,10 +61,10 @@ function toggle(event: Event) {
         aria-hidden="true"
         >›</span
       >
-      <span class="eyebrow">{{ title }}</span>
+      <span class="font-display font-semibold">{{ title }}</span>
       <span v-if="note" class="badge bg-paper-2 text-muted">{{ note }}</span>
     </summary>
-    <div class="pt-2">
+    <div class="border-t border-line bg-paper p-3">
       <slot />
     </div>
   </details>

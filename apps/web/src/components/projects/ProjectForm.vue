@@ -42,6 +42,12 @@ function resetClearedDate(field: 'startsOn' | 'dueOn', event: Event) {
   if (!input.value && input.validity.valid) dateKeys.value[field]++
 }
 
+// The button clears the model; WebKit needs a fresh control to drop its segments.
+function clearDue() {
+  draft.value.dueOn = ''
+  dateKeys.value.dueOn++
+}
+
 async function save() {
   error.value = ''
   busy.value = true
@@ -120,7 +126,18 @@ onMounted(async () => {
       />
     </div>
     <div>
-      <label class="label" for="project-due">Deadline</label>
+      <div class="flex items-baseline justify-between">
+        <label class="label" for="project-due">Deadline</label>
+        <button
+          v-if="draft.dueOn"
+          type="button"
+          class="text-xs text-muted hover:underline"
+          aria-label="Deadline entfernen"
+          @click="clearDue"
+        >
+          Entfernen
+        </button>
+      </div>
       <input
         id="project-due"
         :key="'dueOn-' + dateKeys.dueOn"

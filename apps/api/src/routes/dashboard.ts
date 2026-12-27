@@ -33,6 +33,7 @@ const routes: FastifyPluginAsyncZod = async (app) => {
       monitorsDown,
       failedRuns,
       openActions,
+      openActionCount,
       activeProjects,
     ] = await Promise.all([
       // The same reader the calendar uses — otherwise the dashboard reports a
@@ -84,6 +85,7 @@ const routes: FastifyPluginAsyncZod = async (app) => {
         take: 10,
         include: { project: { select: { key: true } }, meeting: { select: { title: true } } },
       }),
+      prisma.actionItem.count({ where: { done: false } }),
       prisma.project.count({ where: { status: 'ACTIVE' } }),
     ])
 
@@ -122,6 +124,7 @@ const routes: FastifyPluginAsyncZod = async (app) => {
       // pipeline would show different numbers.
       sales,
       openActions,
+      openActionCount,
       activeProjects,
     }
   })

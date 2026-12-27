@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { dayKeyLocal } from '@/lib/calendar'
 import { api } from '@/api'
 import { formatMoney } from '@soloops/shared'
 import { hours, type Task } from '@/lib/tasks'
@@ -91,7 +92,7 @@ const offer = ref({
   amountEur: '',
   scope: '',
   status: 'SENT',
-  sentOn: new Date().toISOString().slice(0, 10),
+  sentOn: dayKeyLocal(new Date()),
   validUntil: '',
 })
 
@@ -175,7 +176,7 @@ async function addOffer() {
     amountEur: '',
     scope: '',
     status: 'SENT',
-    sentOn: new Date().toISOString().slice(0, 10),
+    sentOn: dayKeyLocal(new Date()),
     validUntil: '',
   }
   showOffer.value = false
@@ -201,7 +202,7 @@ async function snooze(days: number) {
   const target = snoozeBase()
   target.setDate(target.getDate() + days)
   await api.post(`/api/leads/${route.params.id}/follow-up`, {
-    on: target.toISOString().slice(0, 10),
+    on: dayKeyLocal(target),
     note: lead.value?.followUpNote ?? null,
   })
   await load()

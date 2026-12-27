@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { useRoute } from 'vue-router'
 import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { api } from '@/api'
 import PageHeader from '@/components/PageHeader.vue'
+
+const route = useRoute()
 
 type Meeting = {
   id: string
@@ -19,7 +22,7 @@ type Project = { id: string; key: string; name: string }
 
 const meetings = ref<Meeting[]>([])
 const projects = ref<Project[]>([])
-const showForm = ref(false)
+const showForm = ref(!!route.query.new)
 const form = ref({
   title: '',
   startsAt: '',

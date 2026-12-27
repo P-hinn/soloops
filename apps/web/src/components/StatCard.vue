@@ -8,20 +8,21 @@ defineProps<{
 </script>
 
 <template>
-  <!-- No box, just a heavy top rule. The rule carries the colour: a figure
-       that needs attention says so through the line already. -->
-  <div
-    class="border-t-2 pt-3"
-    :class="{
-      'border-ink': !tone || tone === 'default',
-      'border-warn': tone === 'warn',
-      'border-good': tone === 'good',
-      'border-bad': tone === 'bad',
-    }"
-  >
-    <div class="eyebrow-muted">{{ label }}</div>
+  <div role="group" :aria-label="label" class="min-w-0 rounded-xl border border-line bg-raised p-4">
+    <div class="flex items-center gap-2 text-[13px] text-soft">
+      <span
+        v-if="tone && tone !== 'default'"
+        class="size-2 rounded-full"
+        :class="{
+          'bg-warn': tone === 'warn',
+          'bg-good': tone === 'good',
+          'bg-bad': tone === 'bad',
+        }"
+      />
+      {{ label }}
+    </div>
     <div
-      class="mt-1.5 font-display text-3xl font-semibold leading-none tracking-[-0.02em] tabular-nums"
+      class="mt-2 break-words font-display text-xl xl:text-2xl font-semibold leading-none tracking-[-0.02em] tabular-nums"
       :class="{
         'text-warn': tone === 'warn',
         'text-good': tone === 'good',

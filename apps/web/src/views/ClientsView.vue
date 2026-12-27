@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '@/api'
 import { formatMoney } from '@soloops/shared'
 import PageHeader from '@/components/PageHeader.vue'
@@ -8,6 +9,8 @@ import ContactList from '@/components/clients/ContactList.vue'
 import ContractList from '@/components/clients/ContractList.vue'
 import AttachmentList from '@/components/clients/AttachmentList.vue'
 import { useAuth } from '@/stores/auth'
+
+const route = useRoute()
 
 type Client = {
   id: string
@@ -155,6 +158,15 @@ async function syncLexoffice(client: Client) {
   }
 }
 
+watch(
+  [clients, () => route.params.id],
+  async () => {
+    if (!route.params.id) return
+    await nextTick()
+    document.getElementById('client-' + route.params.id)?.scrollIntoView({ block: 'center' })
+  },
+  { flush: 'post' },
+)
 onMounted(load)
 </script>
 
@@ -240,7 +252,10 @@ onMounted(load)
         </thead>
         <tbody>
           <template v-for="c in clients" :key="c.id">
-            <tr class="hover:bg-ink/[0.035]">
+            <tr
+              :id="'client-' + c.id"
+              :class="route.params.id === c.id ? 'bg-acid/30' : 'hover:bg-ink/[0.035]'"
+            >
               <td>
                 <div>{{ c.company ?? c.name }}</div>
                 <div v-if="c.company" class="text-xs text-muted">{{ c.name }}</div>

@@ -57,9 +57,7 @@ test('der Vorschlag aus den Rechnungen lässt sich übernehmen', async ({ page }
 test('die Jahressumme steht oben', async ({ page }) => {
   await page.goto('/reserve')
 
-  // Die Kachel, nicht die gleichnamige Spaltenüberschrift: `.eyebrow-muted`
-  // trägt nur die Kachel, die Überschrift ist ein `th`.
-  const tile = (label: string) => page.locator('.eyebrow-muted', { hasText: label }).locator('..')
+  const tile = (label: string) => page.getByRole('group', { name: label, exact: true })
 
   // Der März ist im Stub gefüllt: 11.900 brutto, 6.000 Auszahlung. Übers Jahr
   // bleiben davon 500 — die elf umsatzlosen Monate kosten trotzdem je 500 €,
@@ -67,8 +65,7 @@ test('die Jahressumme steht oben', async ({ page }) => {
   await expect(tile('Umsatz brutto')).toContainText('11.900,00')
 
   // Ausgelesen statt gematcht: Intl setzt vor das € ein schmales geschütztes
-  // Leerzeichen, "500,00" allein stünde auch in "1.500,00", und das Etikett
-  // kommt durch `text-transform` in Großbuchstaben zurück.
+  // Leerzeichen, "500,00" allein stünde auch in "1.500,00".
   const payout = (await tile('Auszahlung privat').innerText()).replace(/\s+/g, ' ')
-  expect(payout).toBe('AUSZAHLUNG PRIVAT 500,00 €')
+  expect(payout).toBe('Auszahlung privat 500,00 €')
 })
