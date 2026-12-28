@@ -13,7 +13,9 @@ import { useOnboarding } from '@/stores/onboarding'
  *
  * Steps hang off `data-tour="…"` attributes. When a target is missing
  * (because the current state does not have it, the running timer say), the
- * step is skipped instead of pointing at nothing.
+ * step is skipped instead of pointing at nothing. A step that opens another
+ * page waits up to three seconds for its target, because that page may load
+ * its content first.
  */
 
 type TourStep = {
@@ -83,9 +85,8 @@ async function locate(): Promise<void> {
   const current = step.value
   if (!current) return
 
-  if (current.route && router.currentRoute.value.path !== current.route) {
-    await router.push(current.route)
-  }
+  const moved = !!current.route && router.currentRoute.value.path !== current.route
+  if (moved) await router.push(current.route!)
   await nextTick()
   // Wait for layout and the page transition
   await new Promise((r) => setTimeout(r, 300))
@@ -95,7 +96,14 @@ async function locate(): Promise<void> {
     rect.value = null
     return
   }
-  const el = document.querySelector(current.target)
+  let el = document.querySelector(current.target)
+  // A page that was only just opened may still be fetching what the step
+  // points at. Give it a moment before deciding the target does not exist.
+  for (let waited = 0; !el && moved && waited < 3000; waited += 100) {
+    await new Promise((r) => setTimeout(r, 100))
+    if (!onboarding.tourOpen || current !== step.value) return
+    el = document.querySelector(current.target)
+  }
   if (!el) {
     // The target does not exist in the current state — skip the step.
     if (!isLast.value) {
@@ -155,13 +163,19 @@ function onResize() {
 
 watch(
   () => onboarding.tourOpen,
-  (open) => {
+  async (open) => {
     if (open) {
-      origin = router.currentRoute.value.fullPath
+      origin = ''
       index.value = 0
-      locate()
       window.addEventListener('keydown', onKey)
       window.addEventListener('resize', onResize)
+      // The release note can be answered before the first navigation has
+      // settled. Until then the route still reads as "/", and the tour would
+      // return there instead of to the page it was started from.
+      await router.isReady()
+      if (!onboarding.tourOpen) return
+      origin = router.currentRoute.value.fullPath
+      locate()
     } else {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('resize', onResize)
