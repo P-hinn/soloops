@@ -144,9 +144,11 @@ watch(isPublic, (value) => {
       :class="[rail ? 'w-[68px]' : 'w-[222px]', { 'fixed inset-y-0 left-0 z-50': narrow }]"
     >
       <div class="flex h-16 shrink-0 items-center gap-2 px-3">
+        <!-- The name has to contain what is visible (WCAG 2.5.3), so the label
+             only stands in where the rail shows the mark alone. -->
         <RouterLink
           to="/"
-          aria-label="soloops Startseite"
+          :aria-label="rail ? 'soloops Startseite' : undefined"
           class="flex min-w-0 flex-1 items-center gap-2.5"
           @click="drawer = false"
         >
@@ -157,6 +159,7 @@ watch(isPublic, (value) => {
               >soloops<span class="size-1.5 rounded-full bg-acid ring-1 ring-ink/10"
             /></span>
             <span class="block truncate text-xs text-muted">{{ auth.config?.companyName }}</span>
+            <span class="sr-only">Startseite</span>
           </span>
         </RouterLink>
         <button v-if="narrow" class="p-2 text-xl" aria-label="Menü schließen" @click="toggleMenu">
