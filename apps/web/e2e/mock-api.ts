@@ -110,7 +110,30 @@ export const DEFAULT_MOCKS: Mocks = {
   // The settings layer, as /api/settings answers it: value, label, whether it
   // still comes from the .env, and secrets masked. One of each kind, which is
   // all the form needs to render every control.
+  'GET /api/agents/models/claude': ['claude-test', 'claude-opus-5-6'],
+  'GET /api/agents/routines': [{ id: 'p1', key: 'WEB', name: 'Website', managed: false }],
   'GET /api/settings': {
+    'keys.openai': {
+      label: 'OpenAI API',
+      value: { set: false },
+      secret: true,
+      source: 'env',
+      kind: 'text',
+    },
+    'keys.openaiModel': {
+      label: 'OpenAI-Modell',
+      value: 'sample',
+      secret: false,
+      source: 'env',
+      kind: 'text',
+    },
+    'keys.xai': {
+      label: 'Grok API',
+      value: { set: false },
+      secret: true,
+      source: 'env',
+      kind: 'text',
+    },
     'company.name': {
       value: 'Niestroj Software',
       label: 'Name oder Firma',
@@ -195,6 +218,20 @@ export const DEFAULT_MOCKS: Mocks = {
       kind: 'text',
       required: false,
       hint: 'Schaltet Schnelleingabe, Lageberichte und Lead-Bewertung frei.',
+    },
+    'keys.anthropicModel': {
+      label: 'Anthropic-Modell',
+      value: 'claude-original',
+      secret: false,
+      source: 'env',
+      kind: 'text',
+    },
+    'keys.xaiModel': {
+      label: 'Grok-Modell',
+      value: 'grok-original',
+      secret: false,
+      source: 'env',
+      kind: 'text',
     },
     'keys.github': {
       value: { set: false, hint: '' },

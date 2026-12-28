@@ -8,16 +8,18 @@ import MailAccounts from '@/components/MailAccounts.vue'
 import ClaudeConnection from '@/components/ClaudeConnection.vue'
 import DeviceSync from '@/components/DeviceSync.vue'
 import { useAuth } from '@/stores/auth'
+import AIConnections from '@/components/agents/AIConnections.vue'
 import SettingsForm from '@/components/SettingsForm.vue'
 import SettingsSection from '@/components/SettingsSection.vue'
 import { useOnboarding } from '@/stores/onboarding'
 
 const filter = ref('')
 const sections = {
+  ai: 'KI-Verbindungen KI Verbindungen Modelle Anthropic Claude Claude Code ChatGPT OpenAI Grok xAI API Schlüssel Routinen Schaltzentrale',
   backups: 'Backups und Wiederherstellung iCloud Sicherung Mac',
   invoicing: 'Rechnungen stellen Firma Absender Adresse Steuer Konto IBAN Zahlungsziel Stundensatz',
   accounts: 'Postfach Kalender E-Mail IMAP Gmail Apple Google',
-  services: 'Angebundene Dienste Schlüssel KI Anthropic Github Gitlab Lexoffice Video API Uptime',
+  services: 'Angebundene Dienste Schlüssel Github Gitlab Lexoffice Video API Uptime',
   intervals: 'Intervalle Hintergrundläufe Zeitplan Cron Taktung',
   access: 'Zugang Geräte Passwort Sicherheit Claude MCP Sync',
   onboarding: 'Einrichtung Tour Rundgang Checkliste',
@@ -58,7 +60,6 @@ async function changePassword() {
 }
 
 const featureLabels: Record<string, string> = {
-  ai: 'Anthropic',
   google: 'Google Kalender',
   apple: 'Apple / iCloud',
   video: 'Videoräume',
@@ -88,6 +89,7 @@ const featureLabels: Record<string, string> = {
     <p v-if="!matches.length" role="status" class="mb-4 text-sm text-muted">
       Kein passender Bereich. <button class="btn-xs" @click="filter = ''">Alle anzeigen</button>
     </p>
+    <AIConnections v-show="matches.includes('ai') || onboarding.tourOpen" @saved="auth.load()" />
     <section
       v-show="matches.includes('backups') || onboarding.tourOpen"
       data-tour="backups"
@@ -171,6 +173,7 @@ const featureLabels: Record<string, string> = {
 
       <SettingsForm
         group="keys."
+        :exclude="['keys.anthropic', 'keys.openai', 'keys.xai']"
         title="Schlüssel"
         note="Verschlüsselt gespeichert und nie zurückgeschickt. Ein leeres Feld lässt einen gesetzten Schlüssel stehen."
         :columns="2"

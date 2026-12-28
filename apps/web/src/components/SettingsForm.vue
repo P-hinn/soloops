@@ -14,6 +14,7 @@
  * complete, and that is worth marking rather than explaining.
  */
 import { computed, onMounted, ref } from 'vue'
+import ModelSelect from './agents/ModelSelect.vue'
 import { CRON_PRESETS, cronLabel } from '@soloops/shared'
 import { api } from '@/api'
 
@@ -32,6 +33,9 @@ type Settings = Record<string, Field>
 const props = defineProps<{
   /** Key prefix of the group, e.g. `company.` */
   group: string
+  exclude?: string[]
+  showKeyStatus?: boolean
+  modelProvider?: 'openai' | 'claude' | 'grok'
   title: string
   /** Shown above the fields. */
   note?: string
@@ -48,10 +52,14 @@ const custom = ref<Set<string>>(new Set())
 const busy = ref(false)
 const error = ref('')
 const done = ref('')
+const keyRevision = ref(0)
 
 const fields = computed(() =>
   Object.entries(all.value)
-    .filter(([key]) => key.startsWith(props.group))
+    .filter(
+      ([key]) =>
+        key.startsWith(props.group) && !props.exclude?.some((prefix) => key.startsWith(prefix)),
+    )
     .map(([key, field]) => ({ key, ...field })),
 )
 
@@ -144,6 +152,7 @@ async function save() {
       return
     }
     all.value = await api.patch<Settings>('/api/settings', body)
+    if (props.group in body) keyRevision.value++
     draft.value = {}
     done.value = 'Gespeichert'
     emit('saved')
@@ -160,6 +169,7 @@ async function reset(key: string) {
   busy.value = true
   try {
     all.value = await api.patch<Settings>('/api/settings', { [key]: null })
+    if (key === props.group) keyRevision.value++
     delete draft.value[key]
     done.value = 'Wieder aus der .env'
     emit('saved')
@@ -170,13 +180,29 @@ async function reset(key: string) {
   }
 }
 
-onMounted(load)
+onMounted(() =>
+  load().catch((err: Error) => {
+    error.value = err.message
+  }),
+)
 </script>
 
 <template>
   <section class="card mb-4">
     <header class="mb-3">
-      <h2 class="text-sm font-semibold">{{ title }}</h2>
+      <h2 class="flex flex-wrap items-center gap-2 text-sm font-semibold">
+        {{ title }}
+        <span
+          v-if="showKeyStatus && fields[0]?.secret"
+          class="badge"
+          :class="
+            (fields[0].value as { set: boolean }).set ? 'badge-good' : 'bg-paper-2 text-muted'
+          "
+          >{{
+            (fields[0].value as { set: boolean }).set ? 'Schlüssel hinterlegt' : 'Schlüssel fehlt'
+          }}</span
+        >
+      </h2>
       <p v-if="note" class="mt-1 text-xs text-muted">{{ note }}</p>
       <p v-if="missing.length" class="mt-2 text-xs text-bad">
         Fehlt noch für eine vollständige Rechnung:
@@ -184,6 +210,7 @@ onMounted(load)
       </p>
     </header>
 
+    <slot name="setup" />
     <div :class="gridClass">
       <div v-for="field in fields" :key="field.key">
         <label :for="`set-${field.key}`" class="label flex items-baseline gap-1.5">
@@ -196,7 +223,17 @@ onMounted(load)
 
         <!-- An interval is picked, not written. The free-text field is the
              exception and has to be asked for. -->
-        <template v-if="field.kind === 'cron'">
+        <ModelSelect
+          v-if="modelProvider && field.key === group + 'Model'"
+          :id="`set-${field.key}`"
+          :key="keyRevision"
+          :provider="modelProvider"
+          :value="String(shown(field) ?? '')"
+          :configured="!!(all[group]?.value as { set?: boolean })?.set"
+          :key-edited="!!draft[group]"
+          @select="edit(field, $event)"
+        />
+        <template v-else-if="field.kind === 'cron'">
           <select
             :id="`set-${field.key}`"
             class="input"
