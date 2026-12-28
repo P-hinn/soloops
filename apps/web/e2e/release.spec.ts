@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 
 // Enough of a hub for the tour to find every target on the page.
@@ -48,6 +49,34 @@ const hub = {
   ],
 }
 
+const spotlight = '.border-acid.pointer-events-none'
+
+/**
+ * The spotlight frames this step's target. Only then has the card stopped
+ * moving, and a click on it lands where it was aimed.
+ */
+async function spotlightOn(page: Page, target: string) {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        ({ hole, name }) => {
+          const frame = document.querySelector(hole)?.getBoundingClientRect()
+          const aim = document.querySelector(`[data-tour="${name}"]`)?.getBoundingClientRect()
+          if (!frame || !aim) return 'fehlt'
+          const off = [
+            frame.top - (aim.top - 8),
+            frame.left - (aim.left - 8),
+            frame.width - (aim.width + 16),
+            frame.height - (aim.height + 16),
+          ]
+          return off.every((d) => Math.abs(d) < 2) ? 'sitzt' : 'daneben'
+        },
+        { hole: spotlight, name: target },
+      ),
+    )
+    .toBe('sitzt')
+}
+
 test.describe('Update', () => {
   test.use({ signedIn: false, mocks: { 'GET /api/agents': hub } })
   test('Neue Tour zeigt sechs Ziele, kehrt zurück und erscheint nur einmal', async ({ page }) => {
@@ -56,17 +85,18 @@ test.describe('Update', () => {
     const popup = page.getByRole('dialog', { name: 'Was ist neu?' })
     await popup.getByRole('button', { name: /Neue Tour starten/ }).click()
     const steps = [
-      ['/agents', 'Was gerade passiert'],
-      ['/agents', 'Sag, was du erreichen willst'],
-      ['/agents', 'Ziele und Tickets'],
-      ['/agents', 'Wo Ergebnisse landen'],
-      ['/agents', 'Agenten auf diesem Mac'],
-      ['/settings', 'KI-Verbindungen'],
+      { path: '/agents', title: 'Was gerade passiert', target: 'hub-now' },
+      { path: '/agents', title: 'Sag, was du erreichen willst', target: 'hub-goal' },
+      { path: '/agents', title: 'Ziele und Tickets', target: 'hub-goals' },
+      { path: '/agents', title: 'Wo Ergebnisse landen', target: 'hub-results' },
+      { path: '/agents', title: 'Agenten auf diesem Mac', target: 'hub-local' },
+      { path: '/settings', title: 'KI-Verbindungen', target: 'ai' },
     ]
-    for (const [index, [path, title]] of steps.entries()) {
+    for (const [index, { path, title, target }] of steps.entries()) {
       await expect(page.getByText(`${index + 1} / 6`, { exact: true })).toBeVisible()
       await expect(page).toHaveURL('http://localhost:5199' + path)
       await expect(page.getByRole('heading', { level: 3, name: title, exact: true })).toBeVisible()
+      await spotlightOn(page, target)
       await page
         .getByRole('button', { name: index === 5 ? 'Fertig' : /Weiter/ })
         .last()
@@ -125,8 +155,7 @@ test.describe('Tour auf einer ladenden Seite', () => {
       .getByRole('button', { name: /Neue Tour starten/ })
       .click()
     await expect(page.getByRole('heading', { name: 'Gerade aktiv' })).toBeVisible()
-    // The spotlight only exists once the target was found and measured.
-    await expect(page.locator('.border-acid.pointer-events-none')).toBeVisible()
+    await spotlightOn(page, 'hub-now')
     await expect(page.getByText('1 / 6', { exact: true })).toBeVisible()
     await expect(
       page.getByRole('heading', { level: 3, name: 'Was gerade passiert', exact: true }),
