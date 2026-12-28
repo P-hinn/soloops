@@ -763,6 +763,6 @@ export async function mockApi(page: Page, overrides: Mocks = {}) {
 export async function signIn(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem('soloops.token', 'e2e-token')
-    localStorage.setItem('soloops.release.0.3.0', 'seen')
+    localStorage.setItem('soloops.release.0.4.0', 'seen')
   })
 }

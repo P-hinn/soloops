@@ -1,3 +1,21 @@
+# soloops 0.4.0
+
+## What's new
+
+- Describe an outcome in the agent hub at `/agents`. A model plans up to five tickets, picks an available model for each and explains its choice. The worker runs them in order and continues when you close the browser.
+- Choose per goal which project sources the planner may use: open tasks, pipeline status of connected repositories or active n8n workflows. Review and edit the context before you start.
+- The hub now reads from top to bottom. **Gerade aktiv** counts what runs, what waits for you and what is blocked, and lists every open model call with its model, phase and duration. Select a counter to see the goals behind it.
+- Each goal is one card with a sentence on its state and whose turn it is. The goal that needs attention opens by itself and shows every step.
+- **Ergebnisse** names the place of every outcome. Text stays in soloops, where you can open, copy or download it. Tickets live on the project board. Code arrives as a branch or pull request in the repository, and the list links the Claude Code session.
+- The macOS app shows agents that work outside soloops: threads in T3 Code and Claude Code sessions with their status, open chat apps and, after you opt in, chat tabs in Chrome and Safari. The scan reads titles and status only, stores nothing and sends nothing on.
+- Under **Einstellungen → KI-Verbindungen**, open the provider console, store one API key per provider and pick the model from a list. Stored keys stay masked.
+- Each text step records its output budget. After an output-limit failure a manual retry can raise the budget for that step.
+- The calendar's time grid can be scrolled with the keyboard, including in an empty week.
+
+## Updating to 0.4.0
+
+Update the repository, then run `docker compose up -d --build` with the existing configuration and keep your `JWT_SECRET`. The migration service adds goal links, ticket sources and the output budget to the agent tables. Install the new macOS app to see agents on this Mac. The disk image alone does not update the web interface or worker. macOS asks for permission the first time soloops reads browser tabs.
+
 # soloops 0.3.0
 
 ## What's new

@@ -1,6 +1,6 @@
 {
   "name": "@soloops/desktop",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "soloops als macOS-App — ein Fenster auf die lokale Oberfläche, plus Menüleiste, Tray und Container-Start.",
   "scripts": {

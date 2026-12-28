@@ -1,17 +1,74 @@
 import { test, expect } from './fixtures'
 
+// Enough of a hub for the tour to find every target on the page.
+const at = new Date().toISOString()
+const hub = {
+  projects: [{ id: 'p1', key: 'WEB', name: 'Website', status: 'ACTIVE', code: false }],
+  counts: { REVIEW: 1 },
+  providers: [
+    {
+      key: 'claude',
+      configured: true,
+      model: 'test-model',
+      endpoint: '',
+      active: 0,
+      tokens: 0,
+      calls: 1,
+    },
+  ],
+  infra: {
+    worker: true,
+    redis: true,
+    repos: [],
+    workflows: [],
+    runBytes: 0,
+    stepBytes: 0,
+    databaseBytes: 1,
+  },
+  more: false,
+  runs: [
+    {
+      id: 'r1',
+      goalId: null,
+      goalIndex: null,
+      goal: null,
+      projectId: 'p1',
+      taskId: null,
+      title: 'Angebot entwerfen',
+      state: 'REVIEW',
+      plan: ['claude'],
+      attempt: 1,
+      error: null,
+      createdAt: at,
+      updatedAt: at,
+      resources: [],
+      trace: [],
+      link: null,
+    },
+  ],
+}
+
 test.describe('Update', () => {
-  test.use({ signedIn: false })
-  test('Neue Tour zeigt fünf Ziele, kehrt zurück und erscheint nur einmal', async ({ page }) => {
+  test.use({ signedIn: false, mocks: { 'GET /api/agents': hub } })
+  test('Neue Tour zeigt sechs Ziele, kehrt zurück und erscheint nur einmal', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('soloops.token', 'e2e-token'))
     await page.goto('/projects')
     const popup = page.getByRole('dialog', { name: 'Was ist neu?' })
     await popup.getByRole('button', { name: /Neue Tour starten/ }).click()
-    for (const [index, path] of ['/', '/', '/time', '/invoices', '/settings'].entries()) {
-      await expect(page.getByText(`${index + 1} / 5`, { exact: true })).toBeVisible()
+    const steps = [
+      ['/agents', 'Was gerade passiert'],
+      ['/agents', 'Sag, was du erreichen willst'],
+      ['/agents', 'Ziele und Tickets'],
+      ['/agents', 'Wo Ergebnisse landen'],
+      ['/agents', 'Agenten auf diesem Mac'],
+      ['/settings', 'KI-Verbindungen'],
+    ]
+    for (const [index, [path, title]] of steps.entries()) {
+      await expect(page.getByText(`${index + 1} / 6`, { exact: true })).toBeVisible()
       await expect(page).toHaveURL('http://localhost:5199' + path)
+      await expect(page.getByRole('heading', { level: 3, name: title, exact: true })).toBeVisible()
       await page
-        .getByRole('button', { name: index === 4 ? 'Fertig' : /Weiter/ })
+        .getByRole('button', { name: index === 5 ? 'Fertig' : /Weiter/ })
         .last()
         .click()
     }
@@ -28,6 +85,52 @@ test.describe('Update', () => {
     await expect(popup).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(popup).not.toBeVisible()
+  })
+})
+test.describe('Tour vor dem ersten Seitenaufbau', () => {
+  test.use({ signedIn: false, mocks: { 'GET /api/agents': hub } })
+  test('Der Rundgang kehrt zur Seite zurück, die beim Start noch lud', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('soloops.token', 'e2e-token'))
+    // Hold the page back, so the release note is answered before it is there.
+    await page.route('**/src/views/ProjectsView.vue*', async (route) => {
+      await new Promise((r) => setTimeout(r, 1500))
+      await route.continue()
+    })
+    await page.goto('/projects')
+    await page
+      .getByRole('dialog', { name: 'Was ist neu?' })
+      .getByRole('button', { name: /Neue Tour starten/ })
+      .click()
+    await expect(page).toHaveURL(/\/agents$/)
+    await expect(page.getByText('1 / 6', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'überspringen' }).click()
+    await expect(page).toHaveURL(/\/projects$/)
+  })
+})
+test.describe('Tour auf einer ladenden Seite', () => {
+  test.use({
+    signedIn: false,
+    mocks: {
+      'GET /api/agents': async () => {
+        await new Promise((r) => setTimeout(r, 1200))
+        return hub
+      },
+    },
+  })
+  test('Der Rundgang wartet auf sein Ziel, statt den Schritt zu überspringen', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('soloops.token', 'e2e-token'))
+    await page.goto('/projects')
+    await page
+      .getByRole('dialog', { name: 'Was ist neu?' })
+      .getByRole('button', { name: /Neue Tour starten/ })
+      .click()
+    await expect(page.getByRole('heading', { name: 'Gerade aktiv' })).toBeVisible()
+    // The spotlight only exists once the target was found and measured.
+    await expect(page.locator('.border-acid.pointer-events-none')).toBeVisible()
+    await expect(page.getByText('1 / 6', { exact: true })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { level: 3, name: 'Was gerade passiert', exact: true }),
+    ).toBeVisible()
   })
 })
 test('Schnellerfassung speichert direkt ohne Seitenwechsel', async ({ page }) => {

@@ -45,6 +45,13 @@ watch(
           <p class="mt-1 text-sm text-soft">{{ item.body }}</p>
         </div>
       </div>
+      <details class="border-b border-line py-3 text-sm text-soft">
+        <summary class="cursor-pointer">0.3.0 · Dashboard, Suche und Serienrechnungen</summary>
+        <p class="mt-2">
+          Einklappbare Seitenleiste, Suche mit ⌘K, Schnellerfassung mit ⌘⇧E, wiederkehrende
+          Rechnungen als Entwurf und das Backup-Fenster der Mac-App in den Einstellungen.
+        </p>
+      </details>
       <details class="py-3 text-sm text-soft">
         <summary class="cursor-pointer">0.2.0 · Zeiten und Rechnungen</summary>
         <p class="mt-2">
