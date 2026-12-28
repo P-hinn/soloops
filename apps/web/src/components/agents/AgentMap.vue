@@ -178,12 +178,15 @@ const abbreviations = { claude: 'C', openai: 'O', grok: 'G', code: '</>' }
           <span
             ><b>{{ node.calls }}</b> {{ node.calls === 1 ? 'Aufruf' : 'Aufrufe' }}</span
           ><span v-if="node.key !== 'code'"
-            ><b>{{ node.tokens.toLocaleString('de-DE') }}</b> Tokens</span
+            ><template v-if="node.calls && node.usageReported === false"
+              >Tokenverbrauch unbekannt</template
+            ><template v-else
+              ><b>{{ node.tokens.toLocaleString('de-DE') }}</b> Tokens</template
+            ></span
           >
         </div>
         <p v-if="node.key === 'code' && !node.configured" class="text-xs text-muted">
-          SOLOOPS_CODE_ROUTINES in der .env einrichten. Projekt-ID
-          {{ project || 'nach Projektwahl sichtbar' }}.
+          Unter „Einrichtung“ ein Projekt wählen und die Claude-Code-Routine hinterlegen.
         </p>
         <div class="mt-auto flex flex-wrap gap-2">
           <button class="btn-primary" @click="$emit('compose', node.key)">Auftrag anlegen</button
