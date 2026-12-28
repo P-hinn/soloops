@@ -3,7 +3,7 @@ import { agentProvider, providerNames, type AgentInput, type AgentAction } from 
 import { prisma } from '../db.js'
 import { targets, codeRoutes, providerEndpoints } from '../ai/providers.js'
 import { invalid, conflict } from '../rules.js'
-import { seal, open } from './secretbox.js'
+import { seal, open, openOrNull } from './secretbox.js'
 import { createTask, updateTask } from './taskWrite.js'
 
 async function validateDispatch(plan: string[], projectId?: string | null) {
@@ -45,6 +45,10 @@ export async function submitRun(input: AgentInput) {
 }
 
 const summary = {
+  resources: true,
+  goalId: true,
+  goalIndex: true,
+  goal: { select: { title: true } },
   id: true,
   projectId: true,
   taskId: true,
@@ -68,12 +72,34 @@ export async function overview(filter: {
   const where: Prisma.AgentRunWhereInput = {
     ...scope,
     state: filter.state,
-    title: filter.q ? { contains: filter.q, mode: 'insensitive' } : undefined,
+    OR: filter.q
+      ? [
+          { title: { contains: filter.q, mode: 'insensitive' } },
+          { goal: { title: { contains: filter.q, mode: 'insensitive' } } },
+        ]
+      : undefined,
   }
   const [runs, counts, projects, stats, keys, db, repos, workflows, active] = await Promise.all([
     prisma.agentRun.findMany({
       where,
-      select: summary,
+      select: {
+        ...summary,
+        tickets: { select: { state: true } },
+        steps: {
+          select: {
+            model: true,
+            provider: true,
+            startedAt: true,
+            endedAt: true,
+            position: true,
+            attempt: true,
+            inputTokens: true,
+            outputTokens: true,
+            error: true,
+          },
+          orderBy: [{ attempt: 'desc' }, { position: 'desc' }],
+        },
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: filter.take + 1,
     }),
@@ -105,7 +131,27 @@ export async function overview(filter: {
     }),
     prisma.agentStep.findMany({ where: { run: scope, endedAt: null }, select: { provider: true } }),
   ])
-  const routes = codeRoutes()
+  // A repository hand-off answers with the address of its external session.
+  // That address is where the work ends up, so the list carries it. Text
+  // results stay sealed until one run is opened.
+  const handoffs = await prisma.agentStep.findMany({
+    where: {
+      runId: { in: runs.map((r) => r.id) },
+      provider: 'code',
+      error: null,
+      responseBox: { not: null },
+    },
+    select: { runId: true, responseBox: true },
+    orderBy: { attempt: 'asc' },
+  })
+  // A box that cannot be opened — a changed secret, a restored database —
+  // costs this one link. It must not take the whole list down with it.
+  const links = new Map<string, string>()
+  for (const step of handoffs) {
+    const url = openOrNull(step.responseBox)
+    if (url && /^https:\/\/claude\.ai\/code\/[a-zA-Z0-9_-]+$/.test(url)) links.set(step.runId, url)
+  }
+  const routes = await codeRoutes()
   const providers = agentProvider.options.map((key) => {
     const row = stats.find((s) => s.provider === key)
     return {
@@ -118,6 +164,7 @@ export async function overview(filter: {
           ? Object.keys(routes).length > 0
           : !!keys[key].key?.trim(),
       calls: row?._count ?? 0,
+      usageReported: row?._sum.inputTokens != null || row?._sum.outputTokens != null,
       tokens: (row?._sum.inputTokens ?? 0) + (row?._sum.outputTokens ?? 0),
     }
   })
@@ -125,7 +172,19 @@ export async function overview(filter: {
     projects: projects.map((p) => ({ ...p, code: !!routes[p.id]?.trigger })),
     providers,
     counts: Object.fromEntries(counts.map((row) => [row.state, row._count])),
-    runs: runs.slice(0, filter.take),
+    runs: runs.slice(0, filter.take).map(({ steps, tickets, ...r }) => ({
+      ...r,
+      latest: steps[0],
+      link: links.get(r.id) ?? null,
+      trace: steps.slice().reverse(),
+      progress: tickets.length
+        ? {
+            total: tickets.length,
+            ready: tickets.filter((t) => ['ACCEPTED', 'REVIEW', 'HANDOFF'].includes(t.state))
+              .length,
+          }
+        : undefined,
+    })),
     more: runs.length > filter.take,
     infra: {
       databaseBytes: Number(db[0]?.bytes ?? 0),
@@ -138,17 +197,22 @@ export async function overview(filter: {
 }
 
 export async function runDetail(id: string) {
-  const { briefBox, steps, ...run } = await prisma.agentRun.findUniqueOrThrow({
+  const { briefBox, steps, tickets, ...run } = await prisma.agentRun.findUniqueOrThrow({
     where: { id },
     select: {
       ...summary,
       briefBox: true,
+      tickets: {
+        orderBy: { goalIndex: 'asc' },
+        select: { id: true, title: true, plan: true, briefBox: true, state: true },
+      },
       steps: { orderBy: [{ attempt: 'asc' }, { position: 'asc' }] },
     },
   })
   return {
     ...run,
     brief: open(briefBox),
+    tickets: tickets.map(({ briefBox, ...ticket }) => ({ ...ticket, brief: open(briefBox) })),
     steps: steps.map(({ requestBox, responseBox, ...step }) => ({
       ...step,
       request: open(requestBox),
@@ -176,6 +240,36 @@ export async function actOnRun(id: string, action: AgentAction, closeTask = fals
     const task = await prisma.actionItem.findUniqueOrThrow({ where: { id: run.taskId } })
     if (task.projectId !== run.projectId)
       throw conflict('Ticket gehört jetzt zu einem anderen Projekt.')
+  }
+  if (state === 'STOPPED' && run.goalId) {
+    await prisma.$transaction(async (tx) => {
+      const changed = await tx.agentRun.updateMany({ where, data: { state: 'STOPPED' } })
+      if (!changed.count) throw stale()
+      await tx.actionItem.updateMany({
+        where: {
+          projectId: run.projectId,
+          done: false,
+          status: { in: ['DOING', 'BLOCKED'] },
+          agentRuns: {
+            some: {
+              goalId: run.goalId,
+              goalIndex: { gte: run.goalIndex! },
+              state: { in: ['STOPPED', 'RUNNING', 'FAILED'] },
+            },
+          },
+        },
+        data: { status: 'TODO' },
+      })
+      await tx.agentRun.updateMany({
+        where: {
+          goalId: run.goalId,
+          goalIndex: { gt: run.goalIndex! },
+          state: { in: ['QUEUED', 'RUNNING', 'FAILED'] },
+        },
+        data: { state: 'STOPPED' },
+      })
+    })
+    return { id }
   }
   const changed = await prisma.agentRun.updateMany({
     where,

@@ -1,6 +1,14 @@
+import {
+  listTextModels,
+  textProvider,
+  routineInput,
+  routineProjects,
+  saveRoutine,
+} from '@soloops/core/ai/providers.js'
+import { projectContext, submitGoal } from '@soloops/core/services/agentGoals.js'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
-import { AgentState, idParam, agentAction, agentInput } from '@soloops/shared'
+import { AgentState, goalInput, idParam, agentAction, agentInput } from '@soloops/shared'
 import { connection } from '@soloops/core/queue.js'
 import { actOnRun, overview, runDetail, submitRun } from '@soloops/core/services/agentRuns.js'
 
@@ -36,6 +44,21 @@ const routes: FastifyPluginAsyncZod = async (app) => {
       return { ...info, infra: { ...info.infra, redis, worker } }
     },
   )
+  app.get(
+    '/models/:provider',
+    { schema: { params: z.object({ provider: textProvider }) } },
+    async (req) => listTextModels(req.params.provider),
+  )
+  app.get('/routines', async () => routineProjects())
+  app.put(
+    '/routines/:id',
+    { schema: { params: idParam, body: z.object({ routine: routineInput.nullable() }).strict() } },
+    async (req) => saveRoutine(req.params.id, req.body.routine),
+  )
+  app.get('/context/:id', { schema: { params: idParam } }, async (req) =>
+    projectContext(req.params.id),
+  )
+  app.post('/goals', { schema: { body: goalInput } }, async (req) => submitGoal(req.body))
   app.get('/:id', { schema: { params: idParam } }, async (req) => runDetail(req.params.id))
   app.post('/', { schema: { body: agentInput } }, async (req) => submitRun(req.body))
   app.post(

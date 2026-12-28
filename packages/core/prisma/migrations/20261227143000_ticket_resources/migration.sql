@@ -1,0 +1,1 @@
+ALTER TABLE "AgentRun" ADD COLUMN "resources" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];

@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 export const providerNames = {
   claude: 'Claude',
-  openai: 'OpenAI',
+  openai: 'ChatGPT (OpenAI)',
   grok: 'Grok',
   code: 'Claude Code',
 } as const
@@ -50,7 +50,34 @@ export type AgentInput = z.infer<typeof agentInput>
 export const agentAction = z.enum(['start', 'stop', 'accept', 'retry'])
 export type AgentAction = z.infer<typeof agentAction>
 
+export const agentResource = z.enum(['board', 'ci', 'workflows'])
+export type AgentResource = z.infer<typeof agentResource>
+export const resourceNames = {
+  board: 'Offene Aufgaben',
+  ci: 'CI-Status',
+  workflows: 'n8n-Status',
+} satisfies Record<AgentResource, string>
+
 export type RunSummary = {
+  resources?: AgentResource[]
+  trace?: {
+    provider: AgentProvider
+    model: string
+    position: number
+    attempt: number
+    inputTokens: number | null
+    outputTokens: number | null
+    startedAt?: string
+    endedAt: string | null
+    error: string | null
+  }[]
+  /** Address of the external Claude Code session of a repository hand-off. */
+  link?: string | null
+  progress?: { total: number; ready: number }
+  goalId: string | null
+  goalIndex: number | null
+  goal: { title: string } | null
+  latest?: { provider: AgentProvider; model: string; endedAt: string | null }
   id: string
   projectId: string | null
   taskId: string | null
@@ -63,6 +90,7 @@ export type RunSummary = {
   error: string | null
 }
 export type RunDetail = RunSummary & {
+  tickets?: (Pick<RunSummary, 'id' | 'title' | 'plan' | 'state'> & { brief: string })[]
   brief: string
   steps: {
     id: string
@@ -71,6 +99,7 @@ export type RunDetail = RunSummary & {
     provider: AgentProvider
     model: string
     request: string
+    outputLimit?: number | null
     response: string | null
     inputTokens: number | null
     outputTokens: number | null
@@ -88,6 +117,7 @@ export type AgentOverview = {
     endpoint: string
     active: number
     calls: number
+    usageReported?: boolean
     tokens: number
   }[]
   runs: RunSummary[]
@@ -103,3 +133,15 @@ export type AgentOverview = {
     workflows: { id: string; name: string; projectId: string | null; failStreak: number }[]
   }
 }
+
+export const goalInput = z
+  .object({
+    id: z.string().uuid(),
+    projectId: z.string().min(1).optional(),
+    objective: z.string().trim().min(1).max(4000),
+    context: z.string().max(8000),
+    resources: z.array(agentResource).max(3).optional(),
+    allowed: z.array(agentProvider).min(1).max(4),
+  })
+  .strict()
+export type GoalInput = z.infer<typeof goalInput>
