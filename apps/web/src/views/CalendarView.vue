@@ -567,8 +567,14 @@ const weekdayNames = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
         </div>
       </div>
 
-      <!-- The time grid -->
-      <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto">
+      <!-- The time grid. Focusable, so an empty week still scrolls by keyboard. -->
+      <div
+        ref="scroller"
+        class="min-h-0 flex-1 overflow-y-auto"
+        tabindex="0"
+        role="region"
+        aria-label="Zeitraster"
+      >
         <div
           class="relative grid"
           :style="{
