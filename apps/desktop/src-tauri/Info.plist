@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Merged into the bundle by Tauri. Without this text macOS refuses the
+       request for browser tabs without ever asking: the switch "Browser-Tabs
+       einbeziehen" in the hub would stay empty for no visible reason. -->
+  <key>NSAppleEventsUsageDescription</key>
+  <string>soloops liest die Titel offener Tabs von Claude, ChatGPT und Grok, um sie in der Schaltzentrale anzuzeigen. Nur wenn du „Browser-Tabs einbeziehen“ eingeschaltet hast.</string>
+</dict>
+</plist>

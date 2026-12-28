@@ -24,6 +24,8 @@ fn main() {
             "timer_stop",
             "timer_commits",
             "show_backup",
+            "open_provider_portal",
+            "local_agents",
             "backup_status",
             "backup_configure",
             "backup_now",

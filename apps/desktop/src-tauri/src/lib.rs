@@ -28,6 +28,7 @@ use tauri::{
 };
 
 mod activity;
+mod agents;
 mod backup;
 mod claude;
 mod followups;
@@ -290,6 +291,59 @@ fn list_ports(state: tauri::State<Runtime>) -> Result<String, String> {
 #[tauri::command]
 fn kill_port(port: u16, state: tauri::State<Runtime>) -> Result<String, String> {
     ports_script(&state.dir, &["kill", &port.to_string()])
+}
+
+#[tauri::command]
+fn open_provider_portal(provider: &str) -> Result<(), String> {
+    let url = match provider {
+        "anthropic" => "https://platform.claude.com/settings/keys",
+        "openai" => "https://platform.openai.com/api-keys",
+        "xai" => "https://console.x.ai/",
+        _ => return Err("Unbekannter Anbieter".into()),
+    };
+    let status = Command::new("/usr/bin/open")
+        .arg(url)
+        .status()
+        .map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("Browser konnte nicht geöffnet werden".into())
+    }
+}
+
+/// Is this the interface the app loaded itself?
+///
+/// The capability has to name every localhost port, because the port comes
+/// from `.env` at run time. This narrows it to the one in use: a page of some
+/// other local server that ends up in the window gets no answer.
+fn own_interface(url: &tauri::Url, web_port: u16) -> bool {
+    url.scheme() == "http"
+        && matches!(url.host_str(), Some("localhost" | "127.0.0.1"))
+        && url.port_or_known_default() == Some(web_port)
+}
+
+/// What other AI tools on this Mac are doing. Read-only, see `agents`.
+///
+/// `async` and off the runtime's own threads: with browser tabs enabled the
+/// first call waits for a macOS permission dialog, and a scan may take seconds.
+#[tauri::command]
+async fn local_agents(
+    browsers: bool,
+    window: WebviewWindow,
+    state: tauri::State<'_, Runtime>,
+) -> Result<agents::Snapshot, String> {
+    let allowed = window
+        .url()
+        .map(|url| own_interface(&url, state.web_port))
+        .unwrap_or(false);
+    if !allowed {
+        return Err("Nur die soloops-Oberfläche darf das abfragen.".into());
+    }
+    let home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+    tauri::async_runtime::spawn_blocking(move || agents::scan(&home, browsers, now_secs() * 1000))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// A second window, deliberately small. It shows what `npm run ports` shows.
@@ -1227,6 +1281,8 @@ pub fn run() {
             tracker_expand,
             tracker_hide,
             show_backup,
+            open_provider_portal,
+            local_agents,
             backup_status,
             backup_configure,
             backup_now,
@@ -1344,4 +1400,29 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("soloops konnte nicht starten");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::own_interface;
+
+    fn url(text: &str) -> tauri::Url {
+        tauri::Url::parse(text).expect("url")
+    }
+
+    #[test]
+    fn only_the_loaded_interface_may_ask_about_this_mac() {
+        assert!(own_interface(&url("http://localhost:5174/agents"), 5174));
+        assert!(own_interface(&url("http://127.0.0.1:5174/"), 5174));
+        // Some other local server that ended up in the window.
+        assert!(!own_interface(&url("http://localhost:8080/"), 5174));
+        assert!(!own_interface(&url("http://localhost/"), 5174));
+        // A name that merely starts like it, and anything that is not plain http.
+        assert!(!own_interface(
+            &url("http://localhost.evil.example:5174/"),
+            5174
+        ));
+        assert!(!own_interface(&url("https://localhost:5174/"), 5174));
+        assert!(!own_interface(&url("tauri://localhost/"), 5174));
+    }
 }

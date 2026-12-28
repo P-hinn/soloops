@@ -1,0 +1,7 @@
+{
+  "identifier": "provider-portals",
+  "description": "Open a fixed provider console in the default browser.",
+  "windows": ["main"],
+  "remote": { "urls": ["http://localhost:*"] },
+  "permissions": ["allow-open-provider-portal"]
+}

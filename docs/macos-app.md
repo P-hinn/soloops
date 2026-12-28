@@ -117,6 +117,11 @@ The result lands in
   Claude Desktop and Claude Code with one click. Only the app can do this: the
   API runs in a container and has no home directory to write into. Details
   under [MCP server](mcp.md#connecting).
+- **Agents on this Mac.** The agent hub shows which AI tools work outside
+  soloops: threads in T3 Code, Claude Code sessions, open chat apps and, after
+  you opt in, chat tabs in Chrome and Safari. The scan reads titles and status
+  only, stores nothing and sends nothing on. Details under
+  [Agent hub](agents.md#agents-on-this-mac).
 - **Tray menu.** Show window, fetch inbox, ports, backup, time widget on/off,
   activity on/off, stop containers, quit.
 
@@ -196,10 +201,17 @@ The loaded interface gets as good as **no** access to Tauri APIs (see
 it is the same web app as in the browser, just in a different frame. Menu, tray
 and container startup run entirely in Rust.
 
-The single exception is the Claude connection
-([`capabilities/claude.json`](../apps/desktop/src-tauri/capabilities/claude.json)):
-there the interface may call exactly three commands — read the status, write the
-connector, restart Claude Desktop. The commands are listed in
+The exceptions are four narrow capabilities, each with its own file under
+[`capabilities/`](../apps/desktop/src-tauri/capabilities):
+
+| Capability         | What the interface may call                                        |
+| ------------------ | ------------------------------------------------------------------ |
+| `claude`           | Read the status, write the connector, restart Claude Desktop       |
+| `show-backup`      | Open the native backup window                                      |
+| `provider-portals` | Open one of the fixed provider consoles in the default browser     |
+| `local-agents`     | Read which AI tools are active on this Mac, titles and status only |
+
+The commands are listed in
 [`build.rs`](../apps/desktop/src-tauri/build.rs), because Tauri treats a page under
 `http://localhost` as a remote origin and allows nothing there that no
-capability names. Anything beyond those three stays with the menu and Rust.
+capability names. Anything beyond those stays with the menu and Rust.

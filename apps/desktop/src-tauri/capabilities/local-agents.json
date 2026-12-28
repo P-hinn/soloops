@@ -1,0 +1,7 @@
+{
+  "identifier": "local-agents",
+  "description": "Read which AI tools are working on this Mac. Titles and status only, nothing is stored or sent on.",
+  "windows": ["main"],
+  "remote": { "urls": ["http://localhost:*"] },
+  "permissions": ["allow-local-agents"]
+}
